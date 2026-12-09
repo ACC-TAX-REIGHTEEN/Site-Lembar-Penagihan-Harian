@@ -1,1 +1,437 @@
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&family=Inconsolata:wght@400;600;700&family=Inter:wght@400;500;600;700&family=Open+Sans:wght@400;600;700&family=PT+Sans:wght@400;700&family=Roboto+Mono:wght@400;600;700&family=Roboto:wght@400;500;700&family=Source+Sans+3:wght@400;600;700&family=Tinos:wght@400;700&display=swap');
 
+  body {
+    font-family: 'Inter', sans-serif;
+    background-color: #f3f4f6;
+  }
+
+  body.theme-sbb #appHeader {
+    background-color: #991b1b !important;
+  }
+  body.theme-sbb #appHeaderSubtitle {
+    color: #fecaca !important;
+  }
+  body.theme-sbb #badgeWaktuPembaruan {
+    background-color: #7f1d1d !important;
+    color: #fee2e2 !important;
+    border-color: #b91c1c !important;
+  }
+  body.theme-sbb #confirmModalHeader {
+    background-color: #991b1b !important;
+  }
+  body.theme-sbb #piutangTableHead {
+    background-color: #991b1b !important;
+  }
+
+  .pdf-page {
+    width: 100%;
+    max-width: 1020px;
+    background: white;
+    padding: 18px 20px;
+    margin: 0 auto 20px auto;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    border: 1px solid #cbd5e1;
+    box-sizing: border-box;
+    color: #000000;
+    font-variant-numeric: tabular-nums;
+    page-break-after: always;
+    page-break-inside: avoid;
+  }
+  .pdf-page:last-child {
+    page-break-after: avoid !important;
+  }
+
+  .force-bold-all,
+  .force-bold-all * {
+    font-weight: 700 !important;
+    color: #000000 !important;
+  }
+
+  table.lht-header-info {
+    width: 100%;
+    font-size: 9.5px;
+    margin-bottom: 6px;
+    font-weight: bold;
+    border-collapse: collapse;
+    color: #000000;
+    table-layout: fixed;
+  }
+  table.lht-header-info td {
+    font-weight: bold;
+    padding: 1px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  table.lht-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 9px;
+    line-height: 1.15;
+    color: #000000;
+    font-variant-numeric: tabular-nums;
+  }
+  table.lht-table th, table.lht-table td {
+    border: 1px solid #000000;
+    padding: 2px 3px;
+    text-align: center;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+    overflow: hidden;
+  }
+  table.lht-table th {
+    font-weight: bold;
+    background-color: #ffffff;
+    font-size: 8.5px;
+  }
+
+  .cselect-native {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    pointer-events: none !important;
+  }
+
+  .cselect-wrap {
+    position: relative;
+    display: block;
+    width: 100%;
+    user-select: none;
+  }
+
+  .cselect-wrap.cselect-inline {
+    display: inline-block;
+    width: auto;
+  }
+
+  .cselect-trigger {
+    width: 100%;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 11px;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.75rem;
+    color: #1f2937;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    text-align: left;
+  }
+
+  .cselect-trigger:hover {
+    border-color: #94a3b8;
+    background-color: #f8fafc;
+  }
+
+  .cselect-trigger:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+  }
+
+  .cselect-wrap.is-open .cselect-trigger {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+    background-color: #ffffff;
+  }
+
+  body.theme-sbb .cselect-wrap.is-open .cselect-trigger {
+    border-color: #b91c1c;
+    box-shadow: 0 0 0 2px rgba(185, 28, 28, 0.2);
+  }
+
+  .cselect-wrap.cselect-size-sm .cselect-trigger {
+    min-height: 28px;
+    padding: 4px 8px;
+    border-radius: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #1e40af;
+  }
+
+  .cselect-wrap.cselect-accent-blue .cselect-trigger {
+    border-color: #93c5fd;
+  }
+  .cselect-wrap.cselect-accent-indigo .cselect-trigger {
+    border-color: #a5b4fc;
+  }
+  .cselect-wrap.cselect-accent-amber .cselect-trigger {
+    border-color: #fcd34d;
+  }
+  .cselect-wrap.cselect-accent-emerald .cselect-trigger {
+    border-color: #6ee7b7;
+  }
+
+  .cselect-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cselect-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    flex-shrink: 0;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .cselect-wrap.is-open .cselect-chevron {
+    transform: rotate(180deg);
+    color: #1e3a8a;
+  }
+
+  body.theme-sbb .cselect-wrap.is-open .cselect-chevron {
+    color: #991b1b;
+  }
+
+  .cselect-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    min-width: 100%;
+    max-width: 420px;
+    max-height: 260px;
+    overflow-y: auto;
+    z-index: 60;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.75rem;
+    padding: 4px;
+    box-shadow: 0 14px 28px -6px rgba(15, 23, 42, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px) scale(0.98);
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.16s;
+  }
+
+  .cselect-wrap.is-open .cselect-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .cselect-wrap.is-dropup .cselect-menu {
+    top: auto;
+    bottom: calc(100% + 6px);
+    transform: translateY(6px) scale(0.98);
+  }
+
+  .cselect-wrap.is-open.is-dropup .cselect-menu {
+    transform: translateY(0) scale(1);
+  }
+
+  .cselect-wrap.is-align-right .cselect-menu {
+    left: auto;
+    right: 0;
+  }
+
+  .cselect-menu::-webkit-scrollbar {
+    width: 6px;
+  }
+  .cselect-menu::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .cselect-menu::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+  }
+  .cselect-menu::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+
+  .cselect-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 0.5rem;
+    border: none;
+    background: transparent;
+    color: #334155;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+
+  .cselect-wrap.cselect-size-sm .cselect-option {
+    padding: 6px 8px;
+    font-size: 0.75rem;
+  }
+
+  .cselect-option:hover,
+  .cselect-option.is-focused {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+
+  .cselect-option.is-selected {
+    background-color: #eff6ff;
+    color: #1e40af;
+    font-weight: 700;
+  }
+
+  body.theme-sbb .cselect-option.is-selected {
+    background-color: #fef2f2;
+    color: #991b1b;
+  }
+
+  .cselect-option-content {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .cselect-option-main {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cselect-option-sub {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cselect-option.is-selected .cselect-option-sub {
+    color: #3b82f6;
+  }
+
+  body.theme-sbb .cselect-option.is-selected .cselect-option-sub {
+    color: #dc2626;
+  }
+
+  .cselect-option-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    opacity: 0;
+  }
+
+  .cselect-option.is-selected .cselect-option-check {
+    opacity: 1;
+  }
+
+  .cselect-empty {
+    padding: 8px 10px;
+    font-size: 0.75rem;
+    color: #94a3b8;
+    text-align: center;
+  }
+
+  @media print {
+    @page {
+      size: A4 landscape;
+      margin: 5mm;
+    }
+    html, body {
+      background: white !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      height: auto !important;
+      color: #000000 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .no-print {
+      display: none !important;
+    }
+    .print-wrapper {
+      max-width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    #pdfPrintArea {
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    .pdf-page {
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      page-break-inside: avoid !important;
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .pdf-page:last-child {
+      page-break-after: auto !important;
+      break-after: auto !important;
+    }
+  }
+
+  .btn-animated {
+    transition: all 0.2s ease-in-out;
+  }
+  .btn-animated:active {
+    transform: scale(0.95);
+  }
+  .spinner {
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    border-top-color: #fff;
+    width: 14px;
+    height: 14px;
+    animation: spin 0.8s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  @keyframes toastSlideIn {
+    from { opacity: 0; transform: translateX(24px) scale(0.96); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+  }
+  @keyframes toastFadeOut {
+    from { opacity: 1; transform: translateX(0) scale(1); }
+    to { opacity: 0; transform: translateX(24px) scale(0.95); }
+  }
+  @keyframes toastProgress {
+    from { width: 100%; }
+    to { width: 0%; }
+  }
+  .toast-enter {
+    animation: toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .toast-exit {
+    animation: toastFadeOut 0.2s ease-in forwards;
+  }
+</style>

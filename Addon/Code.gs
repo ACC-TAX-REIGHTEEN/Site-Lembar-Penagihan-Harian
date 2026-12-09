@@ -6,6 +6,10 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+function include(filename) {
+  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+}
+
 function cleanText(val) {
   if (val === undefined || val === null) return '';
   return String(val).trim();
@@ -99,15 +103,24 @@ function getConfData() {
     if (values.length <= 1) return { success: false, message: 'Data konfigurasi pada sheet conf masih kosong!' };
 
     var admins = [], penagihs = [], depos = [], perusahaans = [], divisis = [];
+    var saveTargets = [];
     var tautanLHT = '';
     var lhtSheet = '';
 
     var headers = values[0];
+    var colPerusahaanIdx = 3;
+    var colNamaSimpanIdx = 8;
     var colTautanIdx = 9;
     var colSheetIdx = 10;
 
     for (var h = 0; h < headers.length; h++) {
       var headerText = cleanText(headers[h]).toLowerCase();
+      if (headerText === 'perusahaan') {
+        colPerusahaanIdx = h;
+      }
+      if (headerText === 'nama simpan data') {
+        colNamaSimpanIdx = h;
+      }
       if (headerText === 'tautan lht') {
         colTautanIdx = h;
       }
@@ -120,19 +133,37 @@ function getConfData() {
       if (values[i][0]) admins.push(cleanText(values[i][0]));
       if (values[i][1]) penagihs.push(cleanText(values[i][1]));
       if (values[i][2]) depos.push(cleanText(values[i][2]));
-      if (values[i][3]) perusahaans.push(cleanText(values[i][3]));
+      if (colPerusahaanIdx < values[i].length && values[i][colPerusahaanIdx]) {
+        perusahaans.push(cleanText(values[i][colPerusahaanIdx]));
+      }
       if (values[i][4]) divisis.push(cleanText(values[i][4]));
-      
-      if (!tautanLHT && values[i][colTautanIdx]) {
-        tautanLHT = cleanText(values[i][colTautanIdx]);
+
+      var namaTargetRow = colNamaSimpanIdx < values[i].length ? cleanText(values[i][colNamaSimpanIdx]) : '';
+      var tautanRow = colTautanIdx < values[i].length ? cleanText(values[i][colTautanIdx]) : '';
+      var sheetRow = colSheetIdx < values[i].length ? cleanText(values[i][colSheetIdx]) : '';
+
+      if (namaTargetRow && tautanRow && sheetRow) {
+        saveTargets.push({
+          id: 'target_' + i,
+          nama: namaTargetRow,
+          url: tautanRow,
+          sheet: sheetRow
+        });
       }
 
-      if (!lhtSheet && values[i][colSheetIdx]) {
-        lhtSheet = cleanText(values[i][colSheetIdx]);
+      if (!tautanLHT && tautanRow) {
+        tautanLHT = tautanRow;
+      }
+
+      if (!lhtSheet && sheetRow) {
+        lhtSheet = sheetRow;
       }
     }
 
     function unique(arr) { return Array.from(new Set(arr)).filter(Boolean); }
+
+    var uniquePerusahaans = unique(perusahaans);
+    var headerPerusahaan = uniquePerusahaans.length > 0 ? uniquePerusahaans[0] : '';
 
     var smartFillRules = [];
     if (typeof parseSmartFillFromConfValues === 'function') {
@@ -144,8 +175,10 @@ function getConfData() {
       admins: unique(admins),
       penagihs: unique(penagihs),
       depos: unique(depos),
-      perusahaans: unique(perusahaans),
+      perusahaans: uniquePerusahaans,
       divisis: unique(divisis),
+      headerPerusahaan: headerPerusahaan,
+      saveTargets: saveTargets,
       tautanLHT: tautanLHT,
       lhtSheet: lhtSheet,
       smartFillRules: smartFillRules
@@ -178,7 +211,7 @@ function getPiutangData() {
       var dispWaktu = sheet.getRange(2, colWaktuIdx + 1).getDisplayValue();
       waktuPembaruan = dispWaktu ? dispWaktu : '-';
     } else {
-      var dispL2 = sheet.getRange("L2").getDisplayValue();
+      var dispL2 = sheet.getRange('L2').getDisplayValue();
       waktuPembaruan = dispL2 ? dispL2 : '-';
     }
 
@@ -202,7 +235,7 @@ function getPiutangData() {
         tglFakturDate.setHours(0, 0, 0, 0);
         var diffTime = today.getTime() - tglFakturDate.getTime();
         umurHari = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-        
+
         var dd = ('0' + tglFakturDate.getDate()).slice(-2);
         var mm = ('0' + (tglFakturDate.getMonth() + 1)).slice(-2);
         var yyyy = tglFakturDate.getFullYear();
@@ -233,10 +266,10 @@ function getPiutangData() {
 
     var sortedItems = sortServerItemsByMode(items, 'nama_az');
 
-    return { 
-      success: true, 
-      items: sortedItems, 
-      waktuPembaruan: waktuPembaruan 
+    return {
+      success: true,
+      items: sortedItems,
+      waktuPembaruan: waktuPembaruan
     };
   } catch (err) {
     return { success: false, message: 'Gagal memuat data piutang: ' + err.message };
@@ -246,7 +279,32 @@ function getPiutangData() {
 function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
   try {
     var confRes = getConfData();
+    if (!confRes || !confRes.success) {
+      return { success: false, message: confRes ? confRes.message : 'Gagal memuat konfigurasi!' };
+    }
+
     var targetUrl = confRes.tautanLHT;
+    var targetSheetName = confRes.lhtSheet;
+    var targetLabel = '';
+
+    var saveTargets = Array.isArray(confRes.saveTargets) ? confRes.saveTargets : [];
+    if (saveTargets.length > 0) {
+      var selectedTargetId = (headerConfig && headerConfig.saveTargetId) ? cleanText(headerConfig.saveTargetId) : '';
+      var matchedTarget = null;
+      for (var t = 0; t < saveTargets.length; t++) {
+        if (saveTargets[t].id === selectedTargetId) {
+          matchedTarget = saveTargets[t];
+          break;
+        }
+      }
+      if (!matchedTarget) {
+        matchedTarget = saveTargets[0];
+      }
+      targetUrl = matchedTarget.url;
+      targetSheetName = matchedTarget.sheet;
+      targetLabel = matchedTarget.nama;
+    }
+
     if (!targetUrl) return { success: false, message: 'Tautan LHT pada sheet conf belum diisi!' };
 
     if (!itemsData || !Array.isArray(itemsData) || itemsData.length === 0) {
@@ -270,15 +328,14 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
     validItems = sortServerItemsByMode(validItems, activeSortMode);
 
     var targetSS = SpreadsheetApp.openByUrl(targetUrl);
-    var targetSheetName = confRes.lhtSheet;
     var targetSheet = null;
 
     if (targetSheetName) {
       targetSheet = targetSS.getSheetByName(targetSheetName);
       if (!targetSheet) {
-        return { 
-          success: false, 
-          message: 'Sheet dengan nama "' + targetSheetName + '" tidak ditemukan pada Spreadsheet tujuan! Pastikan nama sheet di kolom "LHT Sheet" sudah sesuai.' 
+        return {
+          success: false,
+          message: 'Sheet dengan nama "' + targetSheetName + '" tidak ditemukan pada Spreadsheet tujuan! Pastikan nama sheet di kolom "LHT Sheet" sudah sesuai.'
         };
       }
     } else {
@@ -288,7 +345,7 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
     var lastRow = targetSheet.getLastRow();
 
     var insertRowIndex = lastRow;
-    var finder = targetSheet.createTextFinder("TOTAL")
+    var finder = targetSheet.createTextFinder('TOTAL')
       .matchCase(false)
       .useRegularExpression(false);
     var allMatches = finder.findAll();
@@ -375,9 +432,13 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
     destRange.setValues(rowsToInsert);
     SpreadsheetApp.flush();
 
-    return { 
-      success: true, 
-      message: 'Berhasil menyimpan ' + validItems.length + ' baris ke sheet [' + targetSheet.getName() + ']!' 
+    var destinationInfo = targetLabel
+      ? targetLabel + ' - ' + targetSheet.getName()
+      : targetSheet.getName();
+
+    return {
+      success: true,
+      message: 'Berhasil menyimpan ' + validItems.length + ' baris ke sheet [' + destinationInfo + ']!'
     };
   } catch (err) {
     return { success: false, message: 'Gagal menyimpan ke Spreadsheet: ' + err.message };

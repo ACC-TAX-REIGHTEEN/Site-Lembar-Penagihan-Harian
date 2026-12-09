@@ -1,1 +1,2035 @@
+<script>
+  let rawPiutangData = [];
+  let customerList = [];
+  let selectedCustomerKeys = new Set();
+  let renderedFilteredItems = [];
+  let uncheckedInvoiceKeys = new Set();
+  let customEmptyRowsCount = 0;
+  let currentActiveItems = [];
+  let smartFillRules = [];
+  let saveTargetList = [];
+  let isConfLoaded = false;
+  let isPiutangLoaded = false;
+  let rowPointerDownPos = { x: 0, y: 0 };
 
+  const STORAGE_KEY_ADVANCE = 'LHT_ADVANCE_SETTINGS_V1';
+  const customSelectRegistry = new Map();
+  let customSelectGlobalEventsBound = false;
+
+  const SORT_MODE_LABELS = {
+    'nama_az': {
+      shortBadge: 'Nama A-Z',
+      tableTitle: 'Daftar Faktur Piutang Dipilih (Urut Nama A-Z)',
+      toastDesc: 'Urut berdasarkan Nama Pelanggan (A-Z), lalu Tgl. Faktur Terlama (Umur Tertua).'
+    },
+    'no_faktur': {
+      shortBadge: 'No. Faktur',
+      tableTitle: 'Daftar Faktur Piutang Dipilih (Urut Nomor Faktur)',
+      toastDesc: 'Urut berdasarkan Nomor Faktur (A-Z).'
+    },
+    'tgl_faktur': {
+      shortBadge: 'Tgl. Faktur (Umur)',
+      tableTitle: 'Daftar Faktur Piutang Dipilih (Urut Tgl. Faktur / Umur Tertua)',
+      toastDesc: 'Urut berdasarkan Tgl. Faktur Terlama (Umur Tertua di paling atas).'
+    }
+  };
+
+  const NOTIFICATION_THEMES = {
+    success: {
+      title: 'Berhasil',
+      icon: 'check-circle-2',
+      headerBg: 'bg-emerald-700',
+      border: 'border-emerald-600',
+      badgeBg: 'bg-emerald-50 text-emerald-900',
+      progressBg: 'bg-emerald-600'
+    },
+    error: {
+      title: 'Kendala Sistem',
+      icon: 'alert-octagon',
+      headerBg: 'bg-rose-700',
+      border: 'border-rose-600',
+      badgeBg: 'bg-rose-50 text-rose-900',
+      progressBg: 'bg-rose-600'
+    },
+    warning: {
+      title: 'Perhatian',
+      icon: 'alert-triangle',
+      headerBg: 'bg-amber-600',
+      border: 'border-amber-500',
+      badgeBg: 'bg-amber-50 text-amber-900',
+      progressBg: 'bg-amber-500'
+    },
+    info: {
+      title: 'Informasi LHT',
+      icon: 'info',
+      headerBg: 'bg-blue-900',
+      border: 'border-blue-800',
+      badgeBg: 'bg-blue-50 text-blue-900',
+      progressBg: 'bg-blue-700'
+    }
+  };
+
+  const FONT_OPTIONS_MAP = {
+    'Inter': {
+      css: "'Inter', sans-serif",
+      pdf: 'helvetica'
+    },
+    'Roboto': {
+      css: "'Roboto', sans-serif",
+      pdf: 'helvetica'
+    },
+    'Open Sans': {
+      css: "'Open Sans', sans-serif",
+      pdf: 'helvetica'
+    },
+    'IBM Plex Sans': {
+      css: "'IBM Plex Sans', sans-serif",
+      pdf: 'helvetica'
+    },
+    'Source Sans 3': {
+      css: "'Source Sans 3', sans-serif",
+      pdf: 'helvetica'
+    },
+    'PT Sans': {
+      css: "'PT Sans', sans-serif",
+      pdf: 'helvetica'
+    },
+    'Inconsolata': {
+      css: "'Inconsolata', monospace",
+      pdf: 'courier'
+    },
+    'Roboto Mono': {
+      css: "'Roboto Mono', monospace",
+      pdf: 'courier'
+    },
+    'IBM Plex Mono': {
+      css: "'IBM Plex Mono', monospace",
+      pdf: 'courier'
+    },
+    'Tinos': {
+      css: "'Tinos', serif",
+      pdf: 'times'
+    }
+  };
+
+  const INFO_COL_LABELS = [
+    'Label Nama', 'Isi Nama',
+    'Label Perusahaan', 'Isi Perusahaan',
+    'Label Divisi', 'Isi Divisi',
+    'Label Tgl/Admin', 'Isi Tgl/Admin'
+  ];
+
+  const DATA_COL_LABELS = [
+    '1. No.', '2. Kode', '3. Customer', '4. Umur', '5. No. Faktur',
+    '6. Tgl. Faktur', '7. Nilai Faktur', '8. Terbayar', '9. Terhutang',
+    '10. BG/Bank', '11. No. BG/Rek', '12. Tgl', '13. Nilai TF/BG',
+    '14. Nilai Tunai', '15. Ket'
+  ];
+
+  const DEFAULT_ADVANCE_CONFIG = {
+    paperSize: 'letter',
+    forceAllBold: true,
+    fontFamily: 'Inter',
+    dynamicAgeByDate: false,
+    sortMode: 'nama_az',
+    titleFontSize: 14,
+    titleHeight: 20,
+    infoFontSize: 9.5,
+    infoRowHeight: 16,
+    infoColWidths: [6, 24, 10, 18, 6, 10, 8, 18],
+    thFontSize: 8.5,
+    thHeight: 22,
+    tdFontSize: 9.0,
+    tdRowHeight: 20,
+    colWidths: [2.2, 5.1, 15.4, 3.1, 6.0, 6.6, 7.2, 7.2, 7.2, 5.1, 5.1, 3.1, 7.6, 7.6, 6.2],
+    totalFontSize: 9.0,
+    totalRowHeight: 20,
+    ttdFontSize: 9.0,
+    ttdRowHeight: 38
+  };
+
+  let advanceConfig = JSON.parse(JSON.stringify(DEFAULT_ADVANCE_CONFIG));
+
+  function refreshLucideIcons() {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+  }
+
+  function safeStr(val) {
+    if (val === undefined || val === null) return '';
+    return String(val);
+  }
+
+  function escapeHtml(val) {
+    return safeStr(val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeNum(val, fallback) {
+    const n = Number(val);
+    return (!isNaN(n) && n > 0) ? n : fallback;
+  }
+
+  function applyCompanyTheme(companyName) {
+    const normalized = safeStr(companyName).trim().toUpperCase();
+    const isSbb = normalized === 'SBB' || normalized.indexOf('SBB') !== -1;
+    document.body.classList.toggle('theme-sbb', isSbb);
+  }
+
+  function closeAllCustomSelects(exceptWrap) {
+    customSelectRegistry.forEach(function(instance) {
+      if (instance.wrap !== exceptWrap && instance.wrap.classList.contains('is-open')) {
+        instance.wrap.classList.remove('is-open', 'is-dropup', 'is-align-right');
+        instance.trigger.setAttribute('aria-expanded', 'false');
+        instance.focusedIdx = -1;
+        updateCustomSelectFocusVisual(instance);
+      }
+    });
+  }
+
+  function bindCustomSelectGlobalEvents() {
+    if (customSelectGlobalEventsBound) return;
+    customSelectGlobalEventsBound = true;
+
+    document.addEventListener('click', function(e) {
+      if (!e.target || !e.target.closest || !e.target.closest('.cselect-wrap')) {
+        closeAllCustomSelects(null);
+      }
+    });
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        closeAllCustomSelects(null);
+      }
+    });
+
+    window.addEventListener('resize', function() {
+      closeAllCustomSelects(null);
+    });
+  }
+
+  function updateCustomSelectFocusVisual(instance) {
+    const optionBtns = instance.menu.querySelectorAll('.cselect-option');
+    optionBtns.forEach(function(btn, idx) {
+      if (idx === instance.focusedIdx) {
+        btn.classList.add('is-focused');
+        btn.scrollIntoView({ block: 'nearest' });
+      } else {
+        btn.classList.remove('is-focused');
+      }
+    });
+  }
+
+  function positionCustomSelectMenu(instance) {
+    const rect = instance.trigger.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const estimatedHeight = Math.min(260, Math.max(80, instance.select.options.length * 36 + 12));
+
+    if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+      instance.wrap.classList.add('is-dropup');
+    } else {
+      instance.wrap.classList.remove('is-dropup');
+    }
+
+    const menuWidth = Math.max(rect.width, instance.menu.offsetWidth || rect.width);
+    if (rect.left + menuWidth > window.innerWidth - 12 && rect.right - menuWidth >= 12) {
+      instance.wrap.classList.add('is-align-right');
+    } else {
+      instance.wrap.classList.remove('is-align-right');
+    }
+  }
+
+  function openCustomSelect(instance) {
+    if (instance.select.disabled) return;
+    closeAllCustomSelects(instance.wrap);
+    positionCustomSelectMenu(instance);
+    instance.wrap.classList.add('is-open');
+    instance.trigger.setAttribute('aria-expanded', 'true');
+    instance.focusedIdx = instance.select.selectedIndex >= 0 ? instance.select.selectedIndex : 0;
+    updateCustomSelectFocusVisual(instance);
+  }
+
+  function toggleCustomSelect(instance) {
+    if (instance.wrap.classList.contains('is-open')) {
+      closeAllCustomSelects(null);
+    } else {
+      openCustomSelect(instance);
+    }
+  }
+
+  function selectCustomOption(instance, optValue) {
+    const prevValue = instance.select.value;
+    instance.select.value = optValue;
+    syncCustomSelect(instance.select);
+    closeAllCustomSelects(null);
+    instance.trigger.focus();
+
+    if (prevValue !== optValue) {
+      instance.select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  function buildCustomSelectOptions(instance) {
+    const selectEl = instance.select;
+    const menuEl = instance.menu;
+    menuEl.innerHTML = '';
+
+    const options = Array.from(selectEl.options);
+    if (options.length === 0) {
+      menuEl.innerHTML = '<div class="cselect-empty">Tidak ada pilihan</div>';
+      instance.label.textContent = '-';
+      return;
+    }
+
+    let selectedText = options[0].textContent;
+
+    options.forEach(function(opt) {
+      const isSelected = opt.value === selectEl.value;
+      if (isSelected) {
+        selectedText = opt.textContent;
+      }
+
+      const subText = opt.getAttribute('data-sub') || '';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cselect-option' + (isSelected ? ' is-selected' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.setAttribute('data-value', opt.value);
+
+      const contentHtml = '<span class="cselect-option-content">' +
+        '<span class="cselect-option-main">' + escapeHtml(opt.textContent) + '</span>' +
+        (subText ? '<span class="cselect-option-sub">' + escapeHtml(subText) + '</span>' : '') +
+      '</span>' +
+      '<span class="cselect-option-check"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>';
+
+      btn.innerHTML = contentHtml;
+      btn.onclick = function(e) {
+        e.stopPropagation();
+        selectCustomOption(instance, opt.value);
+      };
+      menuEl.appendChild(btn);
+    });
+
+    instance.label.textContent = selectedText;
+    instance.trigger.title = selectedText;
+    refreshLucideIcons();
+  }
+
+  function initCustomSelect(selectEl) {
+    if (!selectEl || customSelectRegistry.has(selectEl)) return;
+    bindCustomSelectGlobalEvents();
+
+    const wrap = document.createElement('div');
+    wrap.className = 'cselect-wrap';
+
+    if (selectEl.getAttribute('data-cselect-inline') === 'true') {
+      wrap.classList.add('cselect-inline');
+    }
+
+    const sizeAttr = selectEl.getAttribute('data-cselect-size');
+    if (sizeAttr) {
+      wrap.classList.add('cselect-size-' + sizeAttr);
+    }
+
+    const accentAttr = selectEl.getAttribute('data-cselect-accent');
+    if (accentAttr) {
+      wrap.classList.add('cselect-accent-' + accentAttr);
+    }
+
+    const minW = selectEl.getAttribute('data-cselect-minw');
+    if (minW) {
+      wrap.style.minWidth = minW;
+    }
+
+    selectEl.parentNode.insertBefore(wrap, selectEl);
+    wrap.appendChild(selectEl);
+    selectEl.tabIndex = -1;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'cselect-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+
+    const label = document.createElement('span');
+    label.className = 'cselect-label';
+
+    const chevron = document.createElement('span');
+    chevron.className = 'cselect-chevron';
+    chevron.innerHTML = '<i data-lucide="chevron-down" class="w-4 h-4"></i>';
+
+    trigger.appendChild(label);
+    trigger.appendChild(chevron);
+
+    const menu = document.createElement('div');
+    menu.className = 'cselect-menu';
+    menu.setAttribute('role', 'listbox');
+
+    wrap.appendChild(trigger);
+    wrap.appendChild(menu);
+
+    const instance = {
+      select: selectEl,
+      wrap: wrap,
+      trigger: trigger,
+      label: label,
+      menu: menu,
+      focusedIdx: -1
+    };
+
+    customSelectRegistry.set(selectEl, instance);
+
+    selectEl.addEventListener('focus', function() {
+      trigger.focus();
+    });
+
+    trigger.addEventListener('click', function(e) {
+      e.stopPropagation();
+      toggleCustomSelect(instance);
+    });
+
+    trigger.addEventListener('keydown', function(e) {
+      const optionsCount = selectEl.options.length;
+      if (optionsCount === 0) return;
+
+      const isOpen = wrap.classList.contains('is-open');
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!isOpen) {
+          openCustomSelect(instance);
+        } else {
+          instance.focusedIdx = (instance.focusedIdx + 1) % optionsCount;
+          updateCustomSelectFocusVisual(instance);
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isOpen) {
+          openCustomSelect(instance);
+        } else {
+          instance.focusedIdx = (instance.focusedIdx - 1 + optionsCount) % optionsCount;
+          updateCustomSelectFocusVisual(instance);
+        }
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (!isOpen) {
+          openCustomSelect(instance);
+        } else if (instance.focusedIdx >= 0 && selectEl.options[instance.focusedIdx]) {
+          selectCustomOption(instance, selectEl.options[instance.focusedIdx].value);
+        }
+      } else if (e.key === 'Escape' && isOpen) {
+        e.preventDefault();
+        closeAllCustomSelects(null);
+      } else if (e.key === 'Tab' && isOpen) {
+        closeAllCustomSelects(null);
+      }
+    });
+
+    buildCustomSelectOptions(instance);
+  }
+
+  function initAllCustomSelects() {
+    const selects = document.querySelectorAll('select.cselect-native');
+    selects.forEach(function(selectEl) {
+      initCustomSelect(selectEl);
+    });
+  }
+
+  function syncCustomSelect(target) {
+    const selectEl = typeof target === 'string' ? document.getElementById(target) : target;
+    if (!selectEl) return;
+    if (!customSelectRegistry.has(selectEl)) {
+      initCustomSelect(selectEl);
+      return;
+    }
+    const instance = customSelectRegistry.get(selectEl);
+    buildCustomSelectOptions(instance);
+  }
+
+  function showNotification(message, type, customTitle, durationMs) {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+
+    const themeKey = NOTIFICATION_THEMES[type] ? type : 'info';
+    const theme = NOTIFICATION_THEMES[themeKey];
+    const titleText = customTitle || theme.title;
+    const duration = typeof durationMs === 'number' ? durationMs : 4200;
+
+    const toast = document.createElement('div');
+    toast.className = 'pointer-events-auto toast-enter bg-white rounded-2xl shadow-xl border ' + theme.border + ' overflow-hidden';
+
+    toast.innerHTML =
+      '<div class="' + theme.headerBg + ' text-white px-3.5 py-2 flex items-center justify-between gap-2">' +
+        '<div class="flex items-center gap-2">' +
+          '<i data-lucide="' + theme.icon + '" class="w-4 h-4 shrink-0"></i>' +
+          '<span class="font-bold text-xs tracking-wide">' + escapeHtml(titleText) + '</span>' +
+        '</div>' +
+        '<button type="button" class="text-white/80 hover:text-white p-0.5 rounded hover:bg-white/10 transition inline-flex items-center justify-center" title="Tutup">' +
+          '<i data-lucide="x" class="w-3.5 h-3.5"></i>' +
+        '</button>' +
+      '</div>' +
+      '<div class="p-3.5 text-xs text-gray-700 font-medium leading-relaxed bg-white">' +
+        escapeHtml(message) +
+      '</div>' +
+      '<div class="w-full bg-gray-100 h-1">' +
+        '<div class="h-1 ' + theme.progressBg + '" style="animation: toastProgress ' + duration + 'ms linear forwards;"></div>' +
+      '</div>';
+
+    const closeBtn = toast.querySelector('button');
+    let isRemoved = false;
+
+    function dismissToast() {
+      if (isRemoved) return;
+      isRemoved = true;
+      toast.classList.remove('toast-enter');
+      toast.classList.add('toast-exit');
+      setTimeout(function() {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 200);
+    }
+
+    if (closeBtn) {
+      closeBtn.onclick = dismissToast;
+    }
+
+    container.appendChild(toast);
+    refreshLucideIcons();
+    setTimeout(dismissToast, duration);
+  }
+
+  function showConfirmModal(options, onConfirm) {
+    const backdrop = document.getElementById('confirmModalBackdrop');
+    const titleEl = document.getElementById('confirmModalTitle');
+    const msgEl = document.getElementById('confirmModalMessage');
+    const iconEl = document.getElementById('confirmModalIcon');
+    const btnCancel = document.getElementById('confirmModalBtnCancel');
+    const btnOk = document.getElementById('confirmModalBtnOk');
+
+    if (!backdrop) return;
+
+    const iconName = (options && options.icon) ? options.icon : 'alert-triangle';
+
+    titleEl.textContent = (options && options.title) ? options.title : 'Konfirmasi Tindakan';
+    msgEl.textContent = (options && options.message) ? options.message : 'Apakah Anda yakin ingin melanjutkan?';
+    iconEl.innerHTML = '<i data-lucide="' + escapeHtml(iconName) + '" class="w-4 h-4"></i>';
+    btnOk.textContent = (options && options.confirmText) ? options.confirmText : 'Ya, Lanjutkan';
+
+    refreshLucideIcons();
+
+    function closeModal() {
+      backdrop.classList.add('hidden');
+      btnCancel.onclick = null;
+      btnOk.onclick = null;
+    }
+
+    btnCancel.onclick = closeModal;
+    btnOk.onclick = function() {
+      closeModal();
+      if (typeof onConfirm === 'function') onConfirm();
+    };
+
+    backdrop.classList.remove('hidden');
+  }
+
+  function getCustomerKey(no, nama) {
+    return safeStr(no).trim() + ' - ' + safeStr(nama).trim();
+  }
+
+  function getInvoiceUniqueKey(item) {
+    if (!item) return '';
+    return safeStr(item.noPelanggan).trim() + '|' + safeStr(item.noFaktur).trim() + '|' + safeStr(item.tglFaktur).trim();
+  }
+
+  function resetEmptyRows() {
+    customEmptyRowsCount = 0;
+  }
+
+  function resetUncheckedInvoicesMemory() {
+    uncheckedInvoiceKeys.clear();
+  }
+
+  function getSelectedFontInfo() {
+    const key = safeStr(advanceConfig.fontFamily);
+    if (FONT_OPTIONS_MAP[key]) {
+      return FONT_OPTIONS_MAP[key];
+    }
+    return FONT_OPTIONS_MAP['Inter'];
+  }
+
+  function parseDMYToMidnightDate(dmyStr) {
+    const clean = safeStr(dmyStr).trim();
+    if (!clean) return null;
+    const parts = clean.split('/');
+    if (parts.length === 3) {
+      const dd = parseInt(parts[0], 10);
+      const mm = parseInt(parts[1], 10) - 1;
+      const yyyy = parseInt(parts[2], 10);
+      const dt = new Date(yyyy, mm, dd);
+      if (!isNaN(dt.getTime())) {
+        dt.setHours(0, 0, 0, 0);
+        return dt;
+      }
+    }
+    return null;
+  }
+
+  function parseYMDToMidnightDate(ymdStr) {
+    const clean = safeStr(ymdStr).trim();
+    if (!clean) return null;
+    const parts = clean.split('-');
+    if (parts.length === 3) {
+      const yyyy = parseInt(parts[0], 10);
+      const mm = parseInt(parts[1], 10) - 1;
+      const dd = parseInt(parts[2], 10);
+      const dt = new Date(yyyy, mm, dd);
+      if (!isNaN(dt.getTime())) {
+        dt.setHours(0, 0, 0, 0);
+        return dt;
+      }
+    }
+    return null;
+  }
+
+  function getSortableDateNumber(dmyStr) {
+    const clean = safeStr(dmyStr).trim();
+    if (!clean) return 99999999;
+    const parts = clean.split('/');
+    if (parts.length === 3) {
+      const dd = parseInt(parts[0], 10);
+      const mm = parseInt(parts[1], 10);
+      const yyyy = parseInt(parts[2], 10);
+      if (!isNaN(dd) && !isNaN(mm) && !isNaN(yyyy)) {
+        return (yyyy * 10000) + (mm * 100) + dd;
+      }
+    }
+    return 99999999;
+  }
+
+  function syncSortModeBadges() {
+    const modeKey = SORT_MODE_LABELS[advanceConfig.sortMode] ? advanceConfig.sortMode : 'nama_az';
+    const info = SORT_MODE_LABELS[modeKey];
+
+    const headerBadgeText = document.getElementById('badgeModeSortirText');
+    const panelBadge = document.getElementById('advSortModeStatusBadge');
+    const tableTitle = document.getElementById('judulTabelPiutang');
+
+    if (headerBadgeText) headerBadgeText.textContent = 'Urutan: ' + info.shortBadge;
+    if (panelBadge) panelBadge.textContent = info.shortBadge;
+    if (tableTitle) tableTitle.textContent = info.tableTitle;
+  }
+
+  function recalculateItemsUmur() {
+    const useDynamicDate = Boolean(advanceConfig.dynamicAgeByDate);
+    const selectedDateStr = document.getElementById('confTanggal') ? document.getElementById('confTanggal').value : '';
+    const targetDate = parseYMDToMidnightDate(selectedDateStr);
+
+    const headerBadge = document.getElementById('badgeModeUmur');
+    const panelBadge = document.getElementById('advAgeModeStatusBadge');
+
+    if (useDynamicDate) {
+      if (headerBadge) headerBadge.classList.remove('hidden');
+      if (panelBadge) {
+        panelBadge.textContent = 'Dinamis (Sesuai Tanggal LHT)';
+        panelBadge.className = 'bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full text-[10px] font-bold';
+      }
+    } else {
+      if (headerBadge) headerBadge.classList.add('hidden');
+      if (panelBadge) {
+        panelBadge.textContent = 'Standar (Real-Time)';
+        panelBadge.className = 'bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full text-[10px] font-bold';
+      }
+    }
+
+    rawPiutangData.forEach(function(item) {
+      if (item.serverUmur === undefined) {
+        item.serverUmur = item.umur;
+        item.serverUmurHariNum = item.umurHariNum;
+      }
+
+      if (useDynamicDate && targetDate) {
+        const fakDate = parseDMYToMidnightDate(item.tglFaktur);
+        if (fakDate) {
+          const diffDays = Math.round((targetDate.getTime() - fakDate.getTime()) / (1000 * 60 * 60 * 24));
+          item.umur = diffDays;
+          item.umurHariNum = diffDays;
+        } else {
+          item.umur = item.serverUmur;
+          item.umurHariNum = item.serverUmurHariNum;
+        }
+      } else {
+        item.umur = item.serverUmur;
+        item.umurHariNum = item.serverUmurHariNum;
+      }
+    });
+
+    syncSortModeBadges();
+  }
+
+  function sortItemsByCustomerAZ(itemsArray) {
+    if (!Array.isArray(itemsArray)) return [];
+    const activeMode = (advanceConfig && advanceConfig.sortMode) ? advanceConfig.sortMode : 'nama_az';
+
+    return itemsArray.slice().sort(function(a, b) {
+      if (a.isRowEmpty && !b.isRowEmpty) return 1;
+      if (!a.isRowEmpty && b.isRowEmpty) return -1;
+      if (a.isRowEmpty && b.isRowEmpty) return 0;
+
+      const nameA = safeStr(a.namaPelanggan).trim().toLowerCase();
+      const nameB = safeStr(b.namaPelanggan).trim().toLowerCase();
+
+      const fakA = safeStr(a.noFaktur).trim().toLowerCase();
+      const fakB = safeStr(b.noFaktur).trim().toLowerCase();
+
+      const dateNumA = getSortableDateNumber(a.tglFaktur);
+      const dateNumB = getSortableDateNumber(b.tglFaktur);
+
+      const rawUmurA = (a.umurHariNum !== undefined && a.umurHariNum !== '') ? a.umurHariNum : a.umur;
+      const rawUmurB = (b.umurHariNum !== undefined && b.umurHariNum !== '') ? b.umurHariNum : b.umur;
+      const umurA = !isNaN(Number(rawUmurA)) ? Number(rawUmurA) : 0;
+      const umurB = !isNaN(Number(rawUmurB)) ? Number(rawUmurB) : 0;
+
+      function compareDateOldestFirst() {
+        if (dateNumA !== dateNumB) return dateNumA - dateNumB;
+        if (umurA !== umurB) return umurB - umurA;
+        return 0;
+      }
+
+      function compareCustomerAZ() {
+        if (nameA < nameB) return -1;
+        if (nameA > nameB) return 1;
+        return 0;
+      }
+
+      function compareFakturAZ() {
+        return fakA.localeCompare(fakB, undefined, { numeric: true, sensitivity: 'base' });
+      }
+
+      if (activeMode === 'no_faktur') {
+        const resFak = compareFakturAZ();
+        if (resFak !== 0) return resFak;
+        const resCust = compareCustomerAZ();
+        if (resCust !== 0) return resCust;
+        return compareDateOldestFirst();
+      } else if (activeMode === 'tgl_faktur') {
+        const resDate = compareDateOldestFirst();
+        if (resDate !== 0) return resDate;
+        const resCust2 = compareCustomerAZ();
+        if (resCust2 !== 0) return resCust2;
+        return compareFakturAZ();
+      } else {
+        const resCust3 = compareCustomerAZ();
+        if (resCust3 !== 0) return resCust3;
+        const resDate2 = compareDateOldestFirst();
+        if (resDate2 !== 0) return resDate2;
+        return compareFakturAZ();
+      }
+    });
+  }
+
+  window.onload = function() {
+    const todayInput = document.getElementById('confTanggal');
+    if (todayInput) {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = ('0' + (now.getMonth() + 1)).slice(-2);
+      const dd = ('0' + now.getDate()).slice(-2);
+      todayInput.value = yyyy + '-' + mm + '-' + dd;
+    }
+    initAllCustomSelects();
+    loadAdvanceFromStorage();
+    buildAdvanceInputsUI();
+    syncAdvanceConfigToUI();
+    refreshLucideIcons();
+    loadConfData();
+    loadPiutangData();
+  };
+
+  function toggleAdvancePanel() {
+    const panel = document.getElementById('advanceSettingsPanel');
+    panel.classList.toggle('hidden');
+  }
+
+  function loadAdvanceFromStorage() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_ADVANCE);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        advanceConfig = mergeAdvanceConfig(DEFAULT_ADVANCE_CONFIG, parsed);
+      }
+    } catch (e) {
+      console.warn('Gagal memuat pengaturan dari localStorage:', e);
+    }
+  }
+
+  function mergeAdvanceConfig(defaults, source) {
+    const result = JSON.parse(JSON.stringify(defaults));
+    if (!source || typeof source !== 'object') return result;
+
+    Object.keys(defaults).forEach(function(key) {
+      if (source[key] !== undefined) {
+        if (Array.isArray(defaults[key])) {
+          if (Array.isArray(source[key]) && source[key].length === defaults[key].length) {
+            result[key] = source[key].map(function(v, i) {
+              return safeNum(v, defaults[key][i]);
+            });
+          }
+        } else if (typeof defaults[key] === 'boolean') {
+          result[key] = (source[key] === true || source[key] === 'true');
+        } else if (typeof defaults[key] === 'number') {
+          result[key] = safeNum(source[key], defaults[key]);
+        } else {
+          result[key] = safeStr(source[key]);
+        }
+      }
+    });
+
+    if (!FONT_OPTIONS_MAP[result.fontFamily]) {
+      result.fontFamily = defaults.fontFamily;
+    }
+    if (!SORT_MODE_LABELS[result.sortMode]) {
+      result.sortMode = defaults.sortMode;
+    }
+    return result;
+  }
+
+  function buildAdvanceInputsUI() {
+    const infoContainer = document.getElementById('adv_infoColsContainer');
+    infoContainer.innerHTML = '';
+    INFO_COL_LABELS.forEach(function(label, idx) {
+      const div = document.createElement('div');
+      div.innerHTML = '<label class="block text-[10px] text-gray-600 truncate" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</label>' +
+        '<input type="number" step="0.5" id="adv_infoCol_' + idx + '" onchange="saveAdvanceFromUI()" class="w-full border rounded p-1 font-mono text-xs">';
+      infoContainer.appendChild(div);
+    });
+
+    const dataContainer = document.getElementById('adv_dataColsContainer');
+    dataContainer.innerHTML = '';
+    DATA_COL_LABELS.forEach(function(label, idx) {
+      const div = document.createElement('div');
+      div.innerHTML = '<label class="block text-[10px] text-gray-600 truncate" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</label>' +
+        '<input type="number" step="0.1" id="adv_dataCol_' + idx + '" onchange="saveAdvanceFromUI()" class="w-full border rounded p-1 font-mono text-xs">';
+      dataContainer.appendChild(div);
+    });
+  }
+
+  function syncAdvanceConfigToUI() {
+    document.getElementById('confPaperSize').value = advanceConfig.paperSize ? advanceConfig.paperSize : 'letter';
+    document.getElementById('forceAllBold').checked = Boolean(advanceConfig.forceAllBold);
+
+    const fontSelect = document.getElementById('adv_fontFamily');
+    if (fontSelect) {
+      fontSelect.value = FONT_OPTIONS_MAP[advanceConfig.fontFamily] ? advanceConfig.fontFamily : 'Inter';
+    }
+
+    const ageModeSelect = document.getElementById('adv_dynamicAgeByDate');
+    if (ageModeSelect) {
+      ageModeSelect.value = advanceConfig.dynamicAgeByDate ? 'true' : 'false';
+    }
+
+    const sortModeSelect = document.getElementById('adv_sortMode');
+    if (sortModeSelect) {
+      sortModeSelect.value = SORT_MODE_LABELS[advanceConfig.sortMode] ? advanceConfig.sortMode : 'nama_az';
+    }
+
+    document.getElementById('adv_titleFontSize').value = advanceConfig.titleFontSize;
+    document.getElementById('adv_titleHeight').value = advanceConfig.titleHeight;
+    document.getElementById('adv_infoFontSize').value = advanceConfig.infoFontSize;
+    document.getElementById('adv_infoRowHeight').value = advanceConfig.infoRowHeight;
+
+    advanceConfig.infoColWidths.forEach(function(val, idx) {
+      const el = document.getElementById('adv_infoCol_' + idx);
+      if (el) el.value = val;
+    });
+
+    document.getElementById('adv_thFontSize').value = advanceConfig.thFontSize;
+    document.getElementById('adv_thHeight').value = advanceConfig.thHeight;
+    document.getElementById('adv_tdFontSize').value = advanceConfig.tdFontSize;
+    document.getElementById('adv_tdRowHeight').value = advanceConfig.tdRowHeight;
+
+    advanceConfig.colWidths.forEach(function(val, idx) {
+      const el = document.getElementById('adv_dataCol_' + idx);
+      if (el) el.value = val;
+    });
+
+    document.getElementById('adv_totalFontSize').value = advanceConfig.totalFontSize;
+    document.getElementById('adv_totalRowHeight').value = advanceConfig.totalRowHeight;
+    document.getElementById('adv_ttdFontSize').value = advanceConfig.ttdFontSize;
+    document.getElementById('adv_ttdRowHeight').value = advanceConfig.ttdRowHeight;
+
+    syncCustomSelect('confPaperSize');
+    syncCustomSelect('adv_fontFamily');
+    syncCustomSelect('adv_dynamicAgeByDate');
+    syncCustomSelect('adv_sortMode');
+    syncSortModeBadges();
+  }
+
+  function onPaperOrBoldChange() {
+    advanceConfig.paperSize = document.getElementById('confPaperSize').value;
+    advanceConfig.forceAllBold = document.getElementById('forceAllBold').checked;
+    persistAdvanceConfig();
+    updatePreviewOnly();
+  }
+
+  function onSaveTargetChange() {
+    const selectEl = document.getElementById('confSaveTarget');
+    if (!selectEl) return;
+    const selectedId = selectEl.value;
+    const matched = saveTargetList.find(function(item) { return item.id === selectedId; });
+    if (matched) {
+      showNotification(
+        'Target penyimpanan diubah ke ' + matched.nama + ' (Sheet: ' + matched.sheet + ').',
+        'info',
+        'Target Simpan Data'
+      );
+    }
+  }
+
+  function saveAdvanceFromUI() {
+    const prevDynamicAge = Boolean(advanceConfig.dynamicAgeByDate);
+    const prevSortMode = safeStr(advanceConfig.sortMode);
+
+    advanceConfig.paperSize = document.getElementById('confPaperSize').value;
+    advanceConfig.forceAllBold = document.getElementById('forceAllBold').checked;
+
+    const selectedFont = safeStr(document.getElementById('adv_fontFamily').value);
+    advanceConfig.fontFamily = FONT_OPTIONS_MAP[selectedFont] ? selectedFont : 'Inter';
+
+    const ageModeEl = document.getElementById('adv_dynamicAgeByDate');
+    advanceConfig.dynamicAgeByDate = ageModeEl ? (ageModeEl.value === 'true') : false;
+
+    const sortModeEl = document.getElementById('adv_sortMode');
+    const selectedSortMode = sortModeEl ? safeStr(sortModeEl.value) : 'nama_az';
+    advanceConfig.sortMode = SORT_MODE_LABELS[selectedSortMode] ? selectedSortMode : 'nama_az';
+
+    advanceConfig.titleFontSize = safeNum(document.getElementById('adv_titleFontSize').value, DEFAULT_ADVANCE_CONFIG.titleFontSize);
+    advanceConfig.titleHeight = safeNum(document.getElementById('adv_titleHeight').value, DEFAULT_ADVANCE_CONFIG.titleHeight);
+    advanceConfig.infoFontSize = safeNum(document.getElementById('adv_infoFontSize').value, DEFAULT_ADVANCE_CONFIG.infoFontSize);
+    advanceConfig.infoRowHeight = safeNum(document.getElementById('adv_infoRowHeight').value, DEFAULT_ADVANCE_CONFIG.infoRowHeight);
+
+    advanceConfig.infoColWidths = INFO_COL_LABELS.map(function(_, idx) {
+      return safeNum(document.getElementById('adv_infoCol_' + idx).value, DEFAULT_ADVANCE_CONFIG.infoColWidths[idx]);
+    });
+
+    advanceConfig.thFontSize = safeNum(document.getElementById('adv_thFontSize').value, DEFAULT_ADVANCE_CONFIG.thFontSize);
+    advanceConfig.thHeight = safeNum(document.getElementById('adv_thHeight').value, DEFAULT_ADVANCE_CONFIG.thHeight);
+    advanceConfig.tdFontSize = safeNum(document.getElementById('adv_tdFontSize').value, DEFAULT_ADVANCE_CONFIG.tdFontSize);
+    advanceConfig.tdRowHeight = safeNum(document.getElementById('adv_tdRowHeight').value, DEFAULT_ADVANCE_CONFIG.tdRowHeight);
+
+    advanceConfig.colWidths = DATA_COL_LABELS.map(function(_, idx) {
+      return safeNum(document.getElementById('adv_dataCol_' + idx).value, DEFAULT_ADVANCE_CONFIG.colWidths[idx]);
+    });
+
+    advanceConfig.totalFontSize = safeNum(document.getElementById('adv_totalFontSize').value, DEFAULT_ADVANCE_CONFIG.totalFontSize);
+    advanceConfig.totalRowHeight = safeNum(document.getElementById('adv_totalRowHeight').value, DEFAULT_ADVANCE_CONFIG.totalRowHeight);
+    advanceConfig.ttdFontSize = safeNum(document.getElementById('adv_ttdFontSize').value, DEFAULT_ADVANCE_CONFIG.ttdFontSize);
+    advanceConfig.ttdRowHeight = safeNum(document.getElementById('adv_ttdRowHeight').value, DEFAULT_ADVANCE_CONFIG.ttdRowHeight);
+
+    persistAdvanceConfig();
+    recalculateItemsUmur();
+
+    if (prevDynamicAge !== advanceConfig.dynamicAgeByDate || prevSortMode !== advanceConfig.sortMode) {
+      renderPiutangTable();
+
+      if (prevDynamicAge !== advanceConfig.dynamicAgeByDate) {
+        showNotification(
+          advanceConfig.dynamicAgeByDate
+            ? 'Kolom Umur kini dihitung secara dinamis berdasarkan Tanggal LHT yang dipilih.'
+            : 'Kolom Umur dikembalikan ke perhitungan standar (Real-Time Server).',
+          'info',
+          'Mode Perhitungan Umur'
+        );
+      }
+
+      if (prevSortMode !== advanceConfig.sortMode) {
+        const sortInfo = SORT_MODE_LABELS[advanceConfig.sortMode];
+        showNotification(
+          sortInfo ? sortInfo.toastDesc : 'Mode pengurutan diperbarui.',
+          'info',
+          'Mode Sortir Diperbarui'
+        );
+      }
+    } else {
+      updatePreviewOnly();
+    }
+  }
+
+  function updateTableUmurCellsInPlace() {
+    const rows = document.querySelectorAll('#piutangTableBody tr[data-row-idx]');
+    rows.forEach(function(tr) {
+      const idx = parseInt(tr.getAttribute('data-row-idx'), 10);
+      const item = renderedFilteredItems[idx];
+      const umurCell = tr.querySelector('.cell-umur');
+      if (item && umurCell) {
+        umurCell.textContent = safeStr(item.umur);
+      }
+    });
+  }
+
+  function persistAdvanceConfig() {
+    try {
+      localStorage.setItem(STORAGE_KEY_ADVANCE, JSON.stringify(advanceConfig));
+    } catch (e) {
+      console.warn('Gagal menyimpan ke localStorage:', e);
+    }
+  }
+
+  function resetAdvanceToDefault() {
+    showConfirmModal({
+      title: 'Reset Pengaturan Advance',
+      message: 'Kembalikan semua pengaturan gaya font, metode hitung umur faktur, mode sortir, tinggi baris, dan lebar kolom ke standar awal?',
+      icon: 'rotate-ccw',
+      confirmText: 'Ya, Reset ke Standar'
+    }, function() {
+      advanceConfig = JSON.parse(JSON.stringify(DEFAULT_ADVANCE_CONFIG));
+      persistAdvanceConfig();
+      syncAdvanceConfigToUI();
+      recalculateItemsUmur();
+      renderPiutangTable();
+      showNotification('Seluruh pengaturan Advance telah dikembalikan ke standar awal.', 'success', 'Reset Berhasil');
+    });
+  }
+
+  function exportAdvancePreset() {
+    const dataStr = JSON.stringify(advanceConfig, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Preset_Pengaturan_LHT.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showNotification('File Preset_Pengaturan_LHT.json berhasil diunduh.', 'info', 'Ekspor Preset');
+  }
+
+  function triggerImportPreset() {
+    document.getElementById('importPresetFileInput').click();
+  }
+
+  function importAdvancePreset(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        const imported = JSON.parse(e.target.result);
+        advanceConfig = mergeAdvanceConfig(DEFAULT_ADVANCE_CONFIG, imported);
+        persistAdvanceConfig();
+        syncAdvanceConfigToUI();
+        recalculateItemsUmur();
+        renderPiutangTable();
+        showNotification('Preset pengaturan berhasil diimpor dan diterapkan!', 'success', 'Impor Preset Berhasil');
+      } catch (err) {
+        showNotification('File preset tidak valid: ' + err.message, 'error', 'Gagal Impor Preset');
+      }
+      event.target.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  function populateSaveTargets(targets) {
+    saveTargetList = Array.isArray(targets) ? targets : [];
+    const wrapper = document.getElementById('saveTargetWrapper');
+    const selectEl = document.getElementById('confSaveTarget');
+    if (!wrapper || !selectEl) return;
+
+    selectEl.innerHTML = '';
+    if (saveTargetList.length === 0) {
+      wrapper.classList.add('hidden');
+      syncCustomSelect(selectEl);
+      return;
+    }
+
+    saveTargetList.forEach(function(target) {
+      const opt = document.createElement('option');
+      opt.value = target.id;
+      opt.textContent = target.nama;
+      opt.setAttribute('data-sub', 'Sheet: ' + target.sheet);
+      selectEl.appendChild(opt);
+    });
+
+    wrapper.classList.remove('hidden');
+    syncCustomSelect(selectEl);
+  }
+
+  function loadConfData() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (!res || !res.success) {
+          return showNotification(res ? res.message : 'Gagal memuat konfigurasi dari server.', 'error', 'Konfigurasi Gagal');
+        }
+        populateSelect('confAdmin', res.admins);
+        populateSelect('confPenagih', res.penagihs);
+        populateSelect('confDepo', res.depos);
+        populateSelect('confPerusahaan', res.perusahaans);
+        populateSelect('confDivisi', res.divisis);
+
+        const initialCompany = res.headerPerusahaan || (document.getElementById('confPerusahaan') ? document.getElementById('confPerusahaan').value : '');
+        applyCompanyTheme(initialCompany);
+
+        populateSaveTargets(res.saveTargets);
+
+        smartFillRules = Array.isArray(res.smartFillRules) ? res.smartFillRules : [];
+        isConfLoaded = true;
+        checkInitialSmartFill();
+      })
+      .withFailureHandler(function(err) {
+        showNotification('Gagal mengambil data konfigurasi: ' + err.message, 'error', 'Kesalahan Server');
+      })
+      .getConfData();
+  }
+
+  function populateSelect(id, items) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = '';
+    const list = Array.isArray(items) ? items : [];
+    list.forEach(function(item) {
+      const opt = document.createElement('option');
+      opt.value = item;
+      opt.textContent = item;
+      el.appendChild(opt);
+    });
+    syncCustomSelect(el);
+  }
+
+  function loadPiutangData() {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (!res || !res.success) {
+          return showNotification(res ? res.message : 'Gagal memuat data piutang.', 'error', 'Data Piutang Gagal');
+        }
+        const incomingItems = Array.isArray(res.items) ? res.items : [];
+        rawPiutangData = incomingItems;
+        recalculateItemsUmur();
+        rawPiutangData = sortItemsByCustomerAZ(rawPiutangData);
+
+        const badgeEl = document.getElementById('badgeWaktuPembaruan');
+        if (badgeEl) {
+          const waktuText = res.waktuPembaruan ? 'Data diperbarui: <b>' + escapeHtml(res.waktuPembaruan) + '</b>' : 'Data diperbarui: -';
+          badgeEl.innerHTML = '<i data-lucide="clock" class="w-3.5 h-3.5 shrink-0"></i><span>' + waktuText + '</span>';
+          refreshLucideIcons();
+        }
+
+        const custMap = new Map();
+        rawPiutangData.forEach(function(item) {
+          const key = getCustomerKey(item.noPelanggan, item.namaPelanggan);
+          if (!custMap.has(key)) {
+            custMap.set(key, {
+              no: safeStr(item.noPelanggan).trim(),
+              nama: safeStr(item.namaPelanggan).trim(),
+              key: key
+            });
+          }
+        });
+        customerList = Array.from(custMap.values()).sort(function(a, b) {
+          const nameA = a.nama.toLowerCase();
+          const nameB = b.nama.toLowerCase();
+          if (nameA < nameB) return -1;
+          if (nameA > nameB) return 1;
+          return a.no.toLowerCase().localeCompare(b.no.toLowerCase());
+        });
+
+        isPiutangLoaded = true;
+        renderCustomerDropdown();
+        checkInitialSmartFill();
+      })
+      .withFailureHandler(function(err) {
+        showNotification('Gagal mengambil data piutang: ' + err.message, 'error', 'Kesalahan Server');
+      })
+      .getPiutangData();
+  }
+
+  function checkInitialSmartFill() {
+    if (isConfLoaded && isPiutangLoaded) {
+      applySmartFill(false);
+    }
+  }
+
+  function onHeaderConfigChange() {
+    const perusahaanEl = document.getElementById('confPerusahaan');
+    if (perusahaanEl) {
+      applyCompanyTheme(perusahaanEl.value);
+    }
+    resetEmptyRows();
+    if (renderedFilteredItems.length === 0) {
+      renderPiutangTable();
+    } else {
+      updateCheckedRows();
+    }
+  }
+
+  function onSalesOrDateChange() {
+    resetEmptyRows();
+    resetUncheckedInvoicesMemory();
+    recalculateItemsUmur();
+    applySmartFill(false);
+  }
+
+  function getMingguAndHariFromDate(dateStr) {
+    if (!dateStr) return { minggu: 'Minggu 1', hari: 'Senin' };
+    const parts = dateStr.split('-');
+    const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (isNaN(dt.getTime())) return { minggu: 'Minggu 1', hari: 'Senin' };
+
+    const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
+    const hari = dayNames[dt.getDay()];
+
+    const dayOfMonth = dt.getDate();
+    const weekNum = Math.min(4, Math.ceil(dayOfMonth / 7));
+    const minggu = 'Minggu ' + weekNum;
+
+    return { minggu: minggu, hari: hari };
+  }
+
+  function normalizeHariClient(str) {
+    if (!str) return '';
+    const clean = safeStr(str).trim().toLowerCase().replace(/['’`]/g, '');
+    if (clean === 'jumat') return 'jumat';
+    return clean;
+  }
+
+  function applySmartFill(showAlertIfEmpty) {
+    resetEmptyRows();
+    resetUncheckedInvoicesMemory();
+    recalculateItemsUmur();
+
+    const penagih = safeStr(document.getElementById('confPenagih').value).trim();
+    const tanggalVal = document.getElementById('confTanggal').value;
+    const weekMode = document.getElementById('smartFillWeekMode').value;
+    const badgeText = document.getElementById('smartFillBadgeText');
+
+    const calc = getMingguAndHariFromDate(tanggalVal);
+    const targetMinggu = (weekMode === 'auto') ? calc.minggu : weekMode;
+    const targetHari = calc.hari;
+
+    if (!smartFillRules || smartFillRules.length === 0) {
+      if (badgeText) {
+        badgeText.innerHTML = 'SmartFill: Jadwal di sheet conf kosong (' + escapeHtml(targetMinggu) + ' - ' + escapeHtml(targetHari) + ')';
+      }
+      renderCustomerDropdown();
+      renderPiutangTable();
+      return;
+    }
+
+    const matchedCodes = new Set();
+    smartFillRules.forEach(function(rule) {
+      const isSameSales = safeStr(rule.penagih).toLowerCase() === penagih.toLowerCase();
+      const isSameMinggu = safeStr(rule.minggu).toLowerCase() === targetMinggu.toLowerCase();
+      const isSameHari = normalizeHariClient(rule.hari) === normalizeHariClient(targetHari);
+
+      if (isSameSales && isSameMinggu && isSameHari) {
+        const codes = Array.isArray(rule.customerCodes) ? rule.customerCodes : [];
+        codes.forEach(function(code) {
+          matchedCodes.add(safeStr(code).trim().toLowerCase());
+        });
+      }
+    });
+
+    selectedCustomerKeys.clear();
+    let matchedCustomerCount = 0;
+
+    if (matchedCodes.size > 0) {
+      customerList.forEach(function(cust) {
+        if (matchedCodes.has(safeStr(cust.no).trim().toLowerCase())) {
+          selectedCustomerKeys.add(cust.key);
+          matchedCustomerCount++;
+        }
+      });
+      if (badgeText) {
+        badgeText.innerHTML = 'SmartFill Aktif: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMinggu) + ', ' + escapeHtml(targetHari) + '</b> (' + matchedCustomerCount + ' Pelanggan tercentang)';
+      }
+      if (showAlertIfEmpty) {
+        showNotification('Jadwal SmartFill diterapkan: ' + matchedCustomerCount + ' pelanggan terpilih untuk ' + penagih + ' (' + targetMinggu + ', ' + targetHari + ').', 'info', 'SmartFill Aktif');
+      }
+    } else {
+      if (badgeText) {
+        badgeText.innerHTML = 'SmartFill: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMinggu) + ', ' + escapeHtml(targetHari) + '</b> (Tidak ada rute terjadwal)';
+      }
+      if (showAlertIfEmpty) {
+        showNotification('Tidak ditemukan jadwal SmartFill untuk Sales "' + penagih + '" pada ' + targetMinggu + ' hari ' + targetHari + '.', 'warning', 'Rute Tidak Ditemukan');
+      }
+    }
+
+    renderCustomerDropdown();
+    renderPiutangTable();
+  }
+
+  function renderCustomerDropdown() {
+    const container = document.getElementById('customerListContainer');
+    container.innerHTML = '';
+    const searchInput = document.getElementById('custSearchInput');
+    const searchQ = safeStr(searchInput ? searchInput.value : '').toLowerCase();
+
+    customerList.forEach(function(cust, idx) {
+      const isVisible = cust.key.toLowerCase().indexOf(searchQ) !== -1;
+      const isChecked = selectedCustomerKeys.has(cust.key) ? 'checked' : '';
+      const div = document.createElement('div');
+      div.className = 'flex items-center space-x-2 p-1.5 hover:bg-white rounded border border-transparent hover:border-gray-200 cursor-pointer select-none';
+      div.style.display = isVisible ? 'flex' : 'none';
+      div.onclick = function(e) {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL')) return;
+        const cb = document.getElementById('cust_' + idx);
+        if (cb) {
+          cb.checked = !cb.checked;
+          toggleCustomerSelectByIdx(idx, cb.checked);
+        }
+      };
+      div.innerHTML = '<input type="checkbox" id="cust_' + idx + '" ' + isChecked + ' onchange="toggleCustomerSelectByIdx(' + idx + ', this.checked)" class="rounded text-blue-600 cursor-pointer">' +
+        '<label for="cust_' + idx + '" class="text-xs font-medium cursor-pointer truncate w-full">' + escapeHtml(cust.key) + '</label>';
+      container.appendChild(div);
+    });
+  }
+
+  function filterCustomerDropdown() {
+    const q = safeStr(document.getElementById('custSearchInput').value).toLowerCase();
+    const container = document.getElementById('customerListContainer');
+    const children = container.children;
+    customerList.forEach(function(cust, i) {
+      if (children[i]) {
+        children[i].style.display = (cust.key.toLowerCase().indexOf(q) !== -1) ? 'flex' : 'none';
+      }
+    });
+  }
+
+  function toggleCustomerSelectByIdx(idx, isChecked) {
+    if (!customerList[idx]) return;
+    const key = customerList[idx].key;
+    if (isChecked) {
+      selectedCustomerKeys.add(key);
+    } else {
+      selectedCustomerKeys.delete(key);
+    }
+    renderPiutangTable();
+  }
+
+  function selectAllCustomers(status) {
+    resetEmptyRows();
+    resetUncheckedInvoicesMemory();
+
+    if (status) {
+      selectedCustomerKeys = new Set(customerList.map(function(c) { return c.key; }));
+    } else {
+      selectedCustomerKeys.clear();
+    }
+    renderCustomerDropdown();
+    renderPiutangTable();
+  }
+
+  function recordRowPointerDown(event) {
+    if (!event) return;
+    rowPointerDownPos.x = event.clientX || 0;
+    rowPointerDownPos.y = event.clientY || 0;
+  }
+
+  function setRowCheckedState(idx, isChecked, trElement) {
+    const item = renderedFilteredItems[idx];
+    if (item) {
+      const invKey = getInvoiceUniqueKey(item);
+      if (isChecked) {
+        uncheckedInvoiceKeys.delete(invKey);
+      } else {
+        uncheckedInvoiceKeys.add(invKey);
+      }
+    }
+    syncRowVisualState(trElement, isChecked);
+  }
+
+  function handleSafeRowClick(event, trElement) {
+    if (!trElement) return;
+
+    const target = event.target;
+    if (target && target.closest && target.closest('input[type="checkbox"], button, a, label')) {
+      return;
+    }
+
+    const dx = Math.abs((event.clientX || 0) - rowPointerDownPos.x);
+    const dy = Math.abs((event.clientY || 0) - rowPointerDownPos.y);
+    const isMouseDragged = (dx > 6 || dy > 6);
+
+    if (isMouseDragged && window.getSelection) {
+      const selectedText = window.getSelection().toString().trim();
+      if (selectedText.length > 0) {
+        return;
+      }
+    }
+
+    const cb = trElement.querySelector('.row-cb');
+    if (!cb) return;
+
+    cb.checked = !cb.checked;
+    const idx = parseInt(cb.getAttribute('data-idx'), 10);
+    setRowCheckedState(idx, cb.checked, trElement);
+    updateCheckedRows();
+  }
+
+  function syncRowVisualState(trElement, isChecked) {
+    if (!trElement) return;
+    if (isChecked) {
+      trElement.classList.remove('bg-gray-50/80', 'opacity-60');
+      trElement.classList.add('hover:bg-blue-50/80');
+    } else {
+      trElement.classList.remove('hover:bg-blue-50/80');
+      trElement.classList.add('bg-gray-50/80', 'opacity-60');
+    }
+  }
+
+  function syncMasterCheckboxState() {
+    const checkAllEl = document.getElementById('checkAllRows');
+    if (!checkAllEl) return;
+    const cbs = document.querySelectorAll('.row-cb');
+    if (cbs.length === 0) {
+      checkAllEl.checked = false;
+      checkAllEl.indeterminate = false;
+      return;
+    }
+    let checkedCount = 0;
+    cbs.forEach(function(cb) {
+      if (cb.checked) checkedCount++;
+    });
+
+    if (checkedCount === 0) {
+      checkAllEl.checked = false;
+      checkAllEl.indeterminate = false;
+    } else if (checkedCount === cbs.length) {
+      checkAllEl.checked = true;
+      checkAllEl.indeterminate = false;
+    } else {
+      checkAllEl.checked = false;
+      checkAllEl.indeterminate = true;
+    }
+  }
+
+  function renderPiutangTable() {
+    const tbody = document.getElementById('piutangTableBody');
+    tbody.innerHTML = '';
+
+    recalculateItemsUmur();
+
+    const filtered = rawPiutangData.filter(function(item) {
+      const key = getCustomerKey(item.noPelanggan, item.namaPelanggan);
+      return selectedCustomerKeys.has(key);
+    });
+
+    renderedFilteredItems = sortItemsByCustomerAZ(filtered);
+
+    if (renderedFilteredItems.length === 0 && customEmptyRowsCount === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-gray-400">Silakan centang pelanggan di atas untuk menampilkan faktur.</td></tr>';
+      currentActiveItems = [];
+      syncMasterCheckboxState();
+      renderPDFPreview([]);
+      return;
+    }
+
+    if (renderedFilteredItems.length === 0 && customEmptyRowsCount > 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-blue-600 font-semibold">Menampilkan ' + customEmptyRowsCount + ' baris kosong pada kanvas pratinjau.</td></tr>';
+    } else {
+      renderedFilteredItems.forEach(function(item, idx) {
+        const invKey = getInvoiceUniqueKey(item);
+        const isRowChecked = !uncheckedInvoiceKeys.has(invKey);
+        const checkedAttr = isRowChecked ? 'checked' : '';
+
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-row-idx', idx);
+        tr.className = 'transition cursor-pointer ' + (isRowChecked ? 'hover:bg-blue-50/80' : 'bg-gray-50/80 opacity-60');
+        tr.onmousedown = function(e) {
+          recordRowPointerDown(e);
+        };
+        tr.onclick = function(e) {
+          handleSafeRowClick(e, tr);
+        };
+
+        tr.innerHTML = '<td class="p-2"><input type="checkbox" class="row-cb cursor-pointer rounded text-blue-600" data-idx="' + idx + '" ' + checkedAttr + ' onclick="event.stopPropagation()" onchange="setRowCheckedState(' + idx + ', this.checked, this.closest(\'tr\')); updateCheckedRows()"></td>' +
+          '<td class="p-2">' + escapeHtml(item.noPelanggan) + '</td>' +
+          '<td class="p-2 font-semibold text-left">' + escapeHtml(item.namaPelanggan) + '</td>' +
+          '<td class="p-2 font-medium text-right">' + escapeHtml(item.noFaktur) + '</td>' +
+          '<td class="p-2 text-right">' + escapeHtml(item.tglFaktur) + '</td>' +
+          '<td class="p-2 text-red-600 font-bold cell-umur">' + escapeHtml(item.umur) + '</td>' +
+          '<td class="p-2 text-right">Rp ' + formatRupiah(item.nilaiFaktur) + '</td>' +
+          '<td class="p-2 font-bold text-blue-900 text-right">Rp ' + formatRupiah(item.sisaPiutang) + '</td>';
+        tbody.appendChild(tr);
+      });
+    }
+
+    updateCheckedRows();
+  }
+
+  function addEmptyRow() {
+    customEmptyRowsCount++;
+    if (renderedFilteredItems.length > 0) {
+      updateCheckedRows();
+    } else {
+      renderPiutangTable();
+    }
+  }
+
+  function removeEmptyRow() {
+    if (customEmptyRowsCount > 0) {
+      customEmptyRowsCount--;
+      if (renderedFilteredItems.length > 0) {
+        updateCheckedRows();
+      } else {
+        renderPiutangTable();
+      }
+    }
+  }
+
+  function toggleCheckAllRows(status) {
+    const cbs = document.querySelectorAll('.row-cb');
+    cbs.forEach(function(cb) {
+      cb.checked = status;
+      const idx = parseInt(cb.getAttribute('data-idx'), 10);
+      setRowCheckedState(idx, status, cb.closest('tr'));
+    });
+    updateCheckedRows();
+  }
+
+  function updateCheckedRows() {
+    recalculateItemsUmur();
+    syncMasterCheckboxState();
+
+    const cbs = document.querySelectorAll('.row-cb');
+    const selectedInvoiceItems = [];
+
+    cbs.forEach(function(cb) {
+      if (cb.checked) {
+        const idx = parseInt(cb.getAttribute('data-idx'), 10);
+        if (renderedFilteredItems[idx]) {
+          selectedInvoiceItems.push(renderedFilteredItems[idx]);
+        }
+      }
+    });
+
+    const activeItems = sortItemsByCustomerAZ(selectedInvoiceItems);
+
+    for (let i = 0; i < customEmptyRowsCount; i++) {
+      activeItems.push({
+        isRowEmpty: true,
+        noPelanggan: '',
+        namaPelanggan: '',
+        noFaktur: '',
+        tglFaktur: '',
+        umur: '',
+        nilaiFaktur: 0,
+        terbayar: 0,
+        sisaPiutang: 0
+      });
+    }
+
+    activeItems.forEach(function(item, index) {
+      item.noUrutKanvas = index + 1;
+    });
+
+    currentActiveItems = activeItems;
+    renderPDFPreview(activeItems);
+  }
+
+  function updatePreviewOnly() {
+    renderPDFPreview(currentActiveItems);
+  }
+
+  function formatDateDMY(val) {
+    const str = safeStr(val);
+    if (!str) return '';
+    if (str.indexOf('-') !== -1) {
+      const parts = str.split('-');
+      if (parts.length === 3) return parts[2] + '/' + parts[1] + '/' + parts[0];
+    }
+    return str;
+  }
+
+  function renderPDFPreview(items) {
+    const container = document.getElementById('pdfPrintArea');
+    container.innerHTML = '';
+
+    if (!items || items.length === 0) {
+      container.innerHTML = '<div class="no-print bg-white p-8 rounded-xl border text-center text-gray-400">Belum ada data piutang terpilih.</div>';
+      return;
+    }
+
+    const sortedCanvasItems = sortItemsByCustomerAZ(items);
+
+    const pagesData = [];
+    for (let i = 0; i < sortedCanvasItems.length; i += 17) {
+      pagesData.push(sortedCanvasItems.slice(i, i + 17));
+    }
+
+    const depoVal = safeStr(document.getElementById('confDepo').value);
+    const depo = depoVal ? depoVal : 'SULAWESI';
+    const penagih = safeStr(document.getElementById('confPenagih').value);
+    const perusahaan = safeStr(document.getElementById('confPerusahaan').value);
+    const divisi = safeStr(document.getElementById('confDivisi').value);
+    const admin = safeStr(document.getElementById('confAdmin').value);
+    const tanggalRaw = safeStr(document.getElementById('confTanggal').value);
+    const tanggalFormatted = formatDateDMY(tanggalRaw);
+    const isForceBold = document.getElementById('forceAllBold').checked;
+    const fontInfo = getSelectedFontInfo();
+
+    const sumInfo = advanceConfig.infoColWidths.reduce(function(a, b) { return a + b; }, 0);
+    const totalInfoWeight = sumInfo > 0 ? sumInfo : 100;
+    const infoPct = advanceConfig.infoColWidths.map(function(w) {
+      return ((w / totalInfoWeight) * 100).toFixed(2) + '%';
+    });
+
+    const sumData = advanceConfig.colWidths.reduce(function(a, b) { return a + b; }, 0);
+    const totalDataWeight = sumData > 0 ? sumData : 100;
+    const dataPct = advanceConfig.colWidths.map(function(w) {
+      return ((w / totalDataWeight) * 100).toFixed(2) + '%';
+    });
+
+    pagesData.forEach(function(pageItems, pIdx) {
+      let totalNilai = 0, totalTerbayar = 0, totalTerhutang = 0;
+      let rowsHtml = '';
+
+      pageItems.forEach(function(item, rIdx) {
+        const nFaktur = Number(item.nilaiFaktur) ? Number(item.nilaiFaktur) : 0;
+        const nTerbayar = Number(item.terbayar) ? Number(item.terbayar) : 0;
+        const nSisa = Number(item.sisaPiutang) ? Number(item.sisaPiutang) : 0;
+
+        totalNilai += nFaktur;
+        totalTerbayar += nTerbayar;
+        totalTerhutang += nSisa;
+
+        const nomorKanvas = pIdx * 17 + rIdx + 1;
+        item.noUrutKanvas = nomorKanvas;
+
+        const noUrut = String(nomorKanvas);
+        const kodePel = item.isRowEmpty ? '' : escapeHtml(item.noPelanggan);
+        const namaPel = item.isRowEmpty ? '' : escapeHtml(item.namaPelanggan);
+        const umurVal = item.isRowEmpty ? '' : escapeHtml(item.umur);
+        const noFak = item.isRowEmpty ? '' : escapeHtml(item.noFaktur);
+        const tglFak = item.isRowEmpty ? '' : escapeHtml(item.tglFaktur);
+        const nilaiFakturVal = item.isRowEmpty ? '' : (nFaktur > 0 ? formatRupiah(nFaktur) : '');
+        const terbayarVal = item.isRowEmpty ? '' : (nTerbayar > 0 ? formatRupiah(nTerbayar) : '');
+        const terhutangVal = item.isRowEmpty ? '' : (nSisa > 0 ? formatRupiah(nSisa) : '');
+
+        const rowWeightStyle = isForceBold ? 'font-weight:700;' : '';
+
+        rowsHtml += '<tr style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; ' + rowWeightStyle + '">' +
+          '<td>' + noUrut + '</td>' +
+          '<td>' + kodePel + '</td>' +
+          '<td style="text-align:left; font-weight:700; padding-left:4px;">' + namaPel + '</td>' +
+          '<td>' + umurVal + '</td>' +
+          '<td style="text-align:right; padding-right:4px;">' + noFak + '</td>' +
+          '<td style="text-align:right; padding-right:4px;">' + tglFak + '</td>' +
+          '<td style="text-align:right; padding-right:4px;">' + nilaiFakturVal + '</td>' +
+          '<td style="text-align:right; padding-right:4px;">' + terbayarVal + '</td>' +
+          '<td style="text-align:right; padding-right:4px;">' + terhutangVal + '</td>' +
+          '<td></td><td></td><td></td><td></td><td></td><td></td>' +
+        '</tr>';
+      });
+
+      const infoColgroupHtml = infoPct.map(function(pct) { return '<col style="width:' + pct + ';">'; }).join('');
+      const dataColgroupHtml = dataPct.map(function(pct) { return '<col style="width:' + pct + ';">'; }).join('');
+
+      const pageDiv = document.createElement('div');
+      pageDiv.className = 'pdf-page' + (isForceBold ? ' force-bold-all' : '');
+      pageDiv.style.fontFamily = fontInfo.css;
+
+      pageDiv.innerHTML =
+        '<div style="text-align:center; font-weight:bold; font-size:' + advanceConfig.titleFontSize + 'px; margin-bottom:6px; height:' + advanceConfig.titleHeight + 'px; line-height:' + advanceConfig.titleHeight + 'px;">' +
+          'LAPORAN HASIL TAGIHAN DEPO ' + escapeHtml(depo) +
+        '</div>' +
+        '<table class="lht-header-info" style="font-size:' + advanceConfig.infoFontSize + 'px; font-family:' + fontInfo.css + ';">' +
+          '<colgroup>' + infoColgroupHtml + '</colgroup>' +
+          '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
+            '<td>Nama</td><td>: ' + escapeHtml(penagih) + '</td>' +
+            '<td>Perusahaan</td><td>: ' + escapeHtml(perusahaan) + '</td>' +
+            '<td>Divisi</td><td>: ' + escapeHtml(divisi) + '</td>' +
+            '<td>Tanggal</td><td>: ' + escapeHtml(tanggalFormatted) + '</td>' +
+          '</tr>' +
+          '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
+            '<td colspan="6"></td>' +
+            '<td>Di input oleh</td><td>: ' + escapeHtml(admin) + '</td>' +
+          '</tr>' +
+        '</table>' +
+        '<table class="lht-table" style="font-family:' + fontInfo.css + ';">' +
+          '<colgroup>' + dataColgroupHtml + '</colgroup>' +
+          '<thead>' +
+            '<tr style="height:' + advanceConfig.thHeight + 'px;">' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">No.</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Kode</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Customer</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Umur</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">No. Faktur</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Tgl. Faktur</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Nilai Faktur</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Terbayar</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Terhutang</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">BG / Bank</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">No. BG / Rek.</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Tgl</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Nilai TF/BG</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Nilai Tunai</th>' +
+              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Ket</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody>' + rowsHtml + '</tbody>' +
+          '<tfoot>' +
+            '<tr style="font-weight:bold; height:' + advanceConfig.totalRowHeight + 'px; font-size:' + advanceConfig.totalFontSize + 'px;">' +
+              '<td colspan="6" style="text-align:right; padding-right:6px;">TOTAL TAGIHAN</td>' +
+              '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalNilai) + '</td>' +
+              '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerbayar) + '</td>' +
+              '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerhutang) + '</td>' +
+              '<td colspan="3" style="text-align:center;">TOTAL BAYAR</td>' +
+              '<td></td><td></td><td></td>' +
+            '</tr>' +
+            '<tr style="font-weight:bold; height:' + advanceConfig.ttdRowHeight + 'px; font-size:' + advanceConfig.ttdFontSize + 'px;">' +
+              '<td colspan="9" style="text-align:right; vertical-align:middle; padding-right:6px;">TTD SALES &amp; COLLECTOR</td>' +
+              '<td colspan="2"></td>' +
+              '<td colspan="2" style="text-align:center; vertical-align:middle;">TGL &amp; TTD ADMIN</td>' +
+              '<td colspan="2"></td>' +
+            '</tr>' +
+          '</tfoot>' +
+        '</table>';
+      container.appendChild(pageDiv);
+    });
+  }
+
+  function setButtonLoading(btnType, isLoading) {
+    const btnS = document.getElementById('btnSimpan');
+    const btnU = document.getElementById('btnUnduhPDF');
+    const btnSU = document.getElementById('btnSimpanUnduh');
+    const btnCB = document.getElementById('btnCetakBrowser');
+    const btnCP = document.getElementById('btnCetakPDF');
+
+    const allBtns = [btnS, btnU, btnSU, btnCB, btnCP];
+
+    if (isLoading) {
+      allBtns.forEach(function(b) { if (b) { b.disabled = true; b.classList.add('opacity-60'); } });
+
+      if (btnType === 'simpan') {
+        document.getElementById('iconSimpan').innerHTML = '<span class="spinner"></span>';
+        document.getElementById('textSimpan').innerText = 'Menyimpan...';
+      } else if (btnType === 'pdf') {
+        document.getElementById('iconUnduhPDF').innerHTML = '<span class="spinner"></span>';
+        document.getElementById('textUnduhPDF').innerText = 'Membuat PDF...';
+      } else if (btnType === 'simpan_pdf') {
+        document.getElementById('iconSimpanUnduh').innerHTML = '<span class="spinner"></span>';
+        document.getElementById('textSimpanUnduh').innerText = 'Memproses...';
+      }
+    } else {
+      allBtns.forEach(function(b) { if (b) { b.disabled = false; b.classList.remove('opacity-60'); } });
+
+      document.getElementById('iconSimpan').innerHTML = '<i data-lucide="save" class="w-3.5 h-3.5"></i>';
+      document.getElementById('textSimpan').innerText = 'Simpan Spreadsheet';
+      document.getElementById('iconUnduhPDF').innerHTML = '<i data-lucide="file-down" class="w-3.5 h-3.5"></i>';
+      document.getElementById('textUnduhPDF').innerText = 'Unduh PDF Saja';
+      document.getElementById('iconSimpanUnduh').innerHTML = '<i data-lucide="download" class="w-3.5 h-3.5"></i>';
+      document.getElementById('textSimpanUnduh').innerText = 'Simpan & Unduh PDF';
+      refreshLucideIcons();
+    }
+  }
+
+  function handleDirectPrintBrowser() {
+    if (currentActiveItems.length === 0) {
+      return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris!', 'warning', 'Data Belum Dipilih');
+    }
+    window.print();
+  }
+
+  function handleDirectPrintPDF() {
+    if (currentActiveItems.length === 0) {
+      return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris!', 'warning', 'Data Belum Dipilih');
+    }
+    generateAndDownloadPDF(true);
+  }
+
+  function handleSimpanOnly() {
+    executeSaveProcess(false);
+  }
+
+  function handleDownloadPDFOnly() {
+    if (currentActiveItems.length === 0) {
+      return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris!', 'warning', 'Data Belum Dipilih');
+    }
+    setButtonLoading('pdf', true);
+    setTimeout(function() {
+      generateAndDownloadPDF(false);
+      setButtonLoading('pdf', false);
+    }, 300);
+  }
+
+  function handleSimpanAndPDF() {
+    executeSaveProcess(true);
+  }
+
+  function executeSaveProcess(shouldDownloadPDF) {
+    if (currentActiveItems.length === 0) {
+      return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris untuk disimpan!', 'warning', 'Data Belum Dipilih');
+    }
+
+    recalculateItemsUmur();
+
+    const itemsToSave = sortItemsByCustomerAZ(currentActiveItems);
+    itemsToSave.forEach(function(item, idx) {
+      item.noUrutKanvas = idx + 1;
+    });
+
+    const saveTargetEl = document.getElementById('confSaveTarget');
+    const selectedTargetId = (saveTargetEl && saveTargetList.length > 0) ? saveTargetEl.value : '';
+
+    const headerConfig = {
+      depo: document.getElementById('confDepo').value,
+      penagih: document.getElementById('confPenagih').value,
+      perusahaan: document.getElementById('confPerusahaan').value,
+      divisi: document.getElementById('confDivisi').value,
+      tanggal: document.getElementById('confTanggal').value,
+      admin: document.getElementById('confAdmin').value,
+      sortMode: advanceConfig.sortMode,
+      saveTargetId: selectedTargetId
+    };
+
+    const btnType = shouldDownloadPDF ? 'simpan_pdf' : 'simpan';
+    setButtonLoading(btnType, true);
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        setButtonLoading(btnType, false);
+        if (!res || !res.success) {
+          return showNotification(res ? res.message : 'Gagal menyimpan data.', 'error', 'Gagal Menyimpan');
+        }
+
+        showNotification(res.message, 'success', 'Tersimpan ke Spreadsheet');
+
+        if (shouldDownloadPDF) {
+          generateAndDownloadPDF(false);
+        }
+      })
+      .withFailureHandler(function(err) {
+        setButtonLoading(btnType, false);
+        showNotification('Terjadi kesalahan koneksi: ' + err.message, 'error', 'Kesalahan Koneksi');
+      })
+      .simpanKeSpreadsheetTarget(headerConfig, itemsToSave);
+  }
+
+  function generateAndDownloadPDF(isDirectPrint) {
+    try {
+      recalculateItemsUmur();
+
+      const { jsPDF } = window.jspdf;
+      const paperVal = safeStr(document.getElementById('confPaperSize').value);
+      const selectedPaper = paperVal ? paperVal : 'letter';
+      const isForceBold = document.getElementById('forceAllBold').checked;
+      const fontInfo = getSelectedFontInfo();
+      const pdfFontFamily = fontInfo.pdf;
+
+      const doc = new jsPDF({
+        orientation: 'landscape',
+        unit: 'mm',
+        format: selectedPaper
+      });
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const marginLR = 5;
+      const usableWidth = pageWidth - (marginLR * 2);
+
+      const colWeights = advanceConfig.colWidths;
+      const sumW = colWeights.reduce(function(a, b) { return a + b; }, 0);
+      const totalWeight = sumW > 0 ? sumW : 100;
+      const colWidths = colWeights.map(function(w) { return (w / totalWeight) * usableWidth; });
+
+      const pdfTitleFontPt = (advanceConfig.titleFontSize / 14) * 13;
+      const pdfInfoFontPt = (advanceConfig.infoFontSize / 9.5) * 8.5;
+      const pdfThFontPt = (advanceConfig.thFontSize / 8.5) * 7.8;
+      const pdfTdFontPt = (advanceConfig.tdFontSize / 9.0) * 7.8;
+      const pdfTotalFontPt = (advanceConfig.totalFontSize / 9.0) * 7.8;
+      const pdfTtdFontPt = (advanceConfig.ttdFontSize / 9.0) * 7.8;
+
+      const pdfTdMinHeightMm = (advanceConfig.tdRowHeight / 20) * 5.2;
+      const pdfTotalMinHeightMm = (advanceConfig.totalRowHeight / 20) * 5.5;
+      const pdfTtdMinHeightMm = (advanceConfig.ttdRowHeight / 38) * 12;
+
+      const infoWeights = advanceConfig.infoColWidths;
+      const sumInfoW = infoWeights.reduce(function(a, b) { return a + b; }, 0);
+      const totalInfoW = sumInfoW > 0 ? sumInfoW : 100;
+      let cumInfoX = marginLR;
+      const infoXPositions = infoWeights.map(function(w) {
+        const currentX = cumInfoX;
+        cumInfoX += (w / totalInfoW) * usableWidth;
+        return currentX;
+      });
+
+      const depoVal = safeStr(document.getElementById('confDepo').value);
+      const depo = depoVal ? depoVal : 'DEPO';
+      const penagihVal = safeStr(document.getElementById('confPenagih').value);
+      const penagihRaw = penagihVal ? penagihVal : 'Penagih';
+      const cleanPenagih = penagihRaw.replace(/[/\\?%*:|"<>]/g, '').trim();
+      const perusahaan = safeStr(document.getElementById('confPerusahaan').value);
+      const divisi = safeStr(document.getElementById('confDivisi').value);
+      const admin = safeStr(document.getElementById('confAdmin').value);
+      const tanggalRaw = safeStr(document.getElementById('confTanggal').value);
+      const tanggalFormatted = formatDateDMY(tanggalRaw);
+
+      const fileName = 'LHT_' + depo + '_' + cleanPenagih + '_' + tanggalFormatted.replace(/\//g, '-') + '.pdf';
+
+      const sortedPdfItems = sortItemsByCustomerAZ(currentActiveItems);
+
+      const pagesData = [];
+      for (let i = 0; i < sortedPdfItems.length; i += 17) {
+        pagesData.push(sortedPdfItems.slice(i, i + 17));
+      }
+
+      pagesData.forEach(function(pageItems, pIdx) {
+        if (pIdx > 0) doc.addPage();
+
+        doc.setFont(pdfFontFamily, 'bold');
+        doc.setFontSize(pdfTitleFontPt);
+        const titleY = 11;
+        doc.text('LAPORAN HASIL TAGIHAN DEPO ' + depo, pageWidth / 2, titleY, { align: 'center' });
+
+        doc.setFontSize(pdfInfoFontPt);
+        doc.setFont(pdfFontFamily, 'bold');
+
+        const infoRow1Y = titleY + ((advanceConfig.titleHeight / 20) * 7);
+        const infoRow2Y = infoRow1Y + ((advanceConfig.infoRowHeight / 16) * 4.5);
+
+        doc.text('Nama', infoXPositions[0], infoRow1Y);
+        doc.text(': ' + cleanPenagih, infoXPositions[1], infoRow1Y);
+
+        doc.text('Perusahaan', infoXPositions[2], infoRow1Y);
+        doc.text(': ' + perusahaan, infoXPositions[3], infoRow1Y);
+
+        doc.text('Divisi', infoXPositions[4], infoRow1Y);
+        doc.text(': ' + divisi, infoXPositions[5], infoRow1Y);
+
+        doc.text('Tanggal', infoXPositions[6], infoRow1Y);
+        doc.text(': ' + tanggalFormatted, infoXPositions[7], infoRow1Y);
+
+        doc.text('Di input oleh', infoXPositions[6], infoRow2Y);
+        doc.text(': ' + admin, infoXPositions[7], infoRow2Y);
+
+        let totalNilai = 0, totalTerbayar = 0, totalTerhutang = 0;
+        const tableBody = [];
+
+        pageItems.forEach(function(item, rIdx) {
+          const nFaktur = Number(item.nilaiFaktur) ? Number(item.nilaiFaktur) : 0;
+          const nTerbayar = Number(item.terbayar) ? Number(item.terbayar) : 0;
+          const nSisa = Number(item.sisaPiutang) ? Number(item.sisaPiutang) : 0;
+
+          totalNilai += nFaktur;
+          totalTerbayar += nTerbayar;
+          totalTerhutang += nSisa;
+
+          const nomorKanvas = pIdx * 17 + rIdx + 1;
+
+          tableBody.push([
+            nomorKanvas,
+            item.isRowEmpty ? '' : safeStr(item.noPelanggan),
+            item.isRowEmpty ? '' : safeStr(item.namaPelanggan),
+            item.isRowEmpty ? '' : safeStr(item.umur),
+            item.isRowEmpty ? '' : safeStr(item.noFaktur),
+            item.isRowEmpty ? '' : safeStr(item.tglFaktur),
+            item.isRowEmpty ? '' : (nFaktur > 0 ? formatRupiah(nFaktur) : ''),
+            item.isRowEmpty ? '' : (nTerbayar > 0 ? formatRupiah(nTerbayar) : ''),
+            item.isRowEmpty ? '' : (nSisa > 0 ? formatRupiah(nSisa) : ''),
+            '', '', '', '', '', ''
+          ]);
+        });
+
+        const tableFoot = [
+          [
+            { content: 'TOTAL TAGIHAN', colSpan: 6, styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatRupiah(totalNilai), styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatRupiah(totalTerbayar), styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatRupiah(totalTerhutang), styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: 'TOTAL BAYAR', colSpan: 3, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            '', '', ''
+          ],
+          [
+            { content: 'TTD SALES & COLLECTOR', colSpan: 9, styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
+            { content: '', colSpan: 2, styles: { minCellHeight: pdfTtdMinHeightMm } },
+            { content: 'TGL & TTD ADMIN', colSpan: 2, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
+            { content: '', colSpan: 2, styles: { minCellHeight: pdfTtdMinHeightMm } }
+          ]
+        ];
+
+        doc.autoTable({
+          startY: infoRow2Y + 3,
+          head: [['No.', 'Kode', 'Customer', 'Umur', 'No. Faktur', 'Tgl. Faktur', 'Nilai Faktur', 'Terbayar', 'Terhutang', 'BG / Bank', 'No. BG / Rek.', 'Tgl', 'Nilai TF/BG', 'Nilai Tunai', 'Ket']],
+          body: tableBody,
+          foot: tableFoot,
+          margin: { left: marginLR, right: marginLR },
+          theme: 'grid',
+          styles: {
+            font: pdfFontFamily,
+            fontSize: pdfTdFontPt,
+            fontStyle: isForceBold ? 'bold' : 'normal',
+            cellPadding: 1.1,
+            minCellHeight: pdfTdMinHeightMm,
+            halign: 'center',
+            valign: 'middle',
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
+            lineWidth: 0.2
+          },
+          headStyles: {
+            font: pdfFontFamily,
+            fillColor: [255, 255, 255],
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
+            lineWidth: 0.2,
+            fontSize: pdfThFontPt,
+            minCellHeight: (advanceConfig.thHeight / 22) * 5.8,
+            fontStyle: 'bold',
+            halign: 'center'
+          },
+          footStyles: {
+            font: pdfFontFamily,
+            fillColor: [255, 255, 255],
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
+            lineWidth: 0.2,
+            fontStyle: 'bold',
+            valign: 'middle'
+          },
+          columnStyles: {
+            0: { cellWidth: colWidths[0], halign: 'center' },
+            1: { cellWidth: colWidths[1], halign: 'center' },
+            2: { cellWidth: colWidths[2], halign: 'left', fontStyle: 'bold' },
+            3: { cellWidth: colWidths[3], halign: 'center' },
+            4: { cellWidth: colWidths[4], halign: 'right' },
+            5: { cellWidth: colWidths[5], halign: 'right' },
+            6: { cellWidth: colWidths[6], halign: 'right' },
+            7: { cellWidth: colWidths[7], halign: 'right' },
+            8: { cellWidth: colWidths[8], halign: 'right' },
+            9: { cellWidth: colWidths[9], halign: 'center' },
+            10: { cellWidth: colWidths[10], halign: 'center' },
+            11: { cellWidth: colWidths[11], halign: 'center' },
+            12: { cellWidth: colWidths[12], halign: 'center' },
+            13: { cellWidth: colWidths[13], halign: 'center' },
+            14: { cellWidth: colWidths[14], halign: 'center' }
+          }
+        });
+      });
+
+      if (isDirectPrint) {
+        doc.autoPrint();
+        const blob = doc.output('blob');
+        const blobUrl = URL.createObjectURL(blob);
+        const printWindow = window.open(blobUrl, '_blank');
+        if (!printWindow) {
+          window.print();
+        }
+      } else {
+        doc.save(fileName);
+        showNotification('Dokumen ' + fileName + ' berhasil diunduh.', 'success', 'PDF Selesai');
+      }
+    } catch (err) {
+      showNotification('Gagal memproses dokumen PDF: ' + err.message, 'error', 'Kesalahan PDF');
+    }
+  }
+
+  function formatRupiah(num) {
+    if (isNaN(num) || num === null) return '0';
+    return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+</script>
