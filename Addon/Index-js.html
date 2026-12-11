@@ -126,9 +126,18 @@
     '14. Nilai Tunai', '15. Ket'
   ];
 
+  const SECTION_WEIGHT_KEYS = ['header', 'tableHead', 'tableBody', 'tableFoot'];
+
   const DEFAULT_ADVANCE_CONFIG = {
     paperSize: 'letter',
     forceAllBold: true,
+    forceAllNormal: false,
+    sectionBold: {
+      header: true,
+      tableHead: true,
+      tableBody: true,
+      tableFoot: true
+    },
     fontFamily: 'Inter',
     dynamicAgeByDate: false,
     sortMode: 'nama_az',
@@ -768,11 +777,40 @@
     }
   }
 
+  function getNormalizedSectionBold(cfg) {
+    const raw = (cfg && cfg.sectionBold && typeof cfg.sectionBold === 'object') ? cfg.sectionBold : null;
+    if (raw) {
+      return {
+        header: raw.header === true || raw.header === 'true',
+        tableHead: raw.tableHead === true || raw.tableHead === 'true',
+        tableBody: raw.tableBody === true || raw.tableBody === 'true',
+        tableFoot: raw.tableFoot === true || raw.tableFoot === 'true'
+      };
+    }
+    if (cfg && cfg.forceAllNormal) {
+      return { header: false, tableHead: false, tableBody: false, tableFoot: false };
+    }
+    if (cfg && cfg.forceAllBold) {
+      return { header: true, tableHead: true, tableBody: true, tableFoot: true };
+    }
+    return { header: true, tableHead: true, tableBody: false, tableFoot: true };
+  }
+
+  function syncMasterFlagsFromSections(cfg) {
+    const sb = getNormalizedSectionBold(cfg);
+    cfg.sectionBold = sb;
+    const allBold = SECTION_WEIGHT_KEYS.every(function(k) { return sb[k] === true; });
+    const allNormal = SECTION_WEIGHT_KEYS.every(function(k) { return sb[k] === false; });
+    cfg.forceAllBold = allBold;
+    cfg.forceAllNormal = allNormal;
+  }
+
   function mergeAdvanceConfig(defaults, source) {
     const result = JSON.parse(JSON.stringify(defaults));
     if (!source || typeof source !== 'object') return result;
 
     Object.keys(defaults).forEach(function(key) {
+      if (key === 'sectionBold') return;
       if (source[key] !== undefined) {
         if (Array.isArray(defaults[key])) {
           if (Array.isArray(source[key]) && source[key].length === defaults[key].length) {
@@ -789,6 +827,22 @@
         }
       }
     });
+
+    if (source.sectionBold && typeof source.sectionBold === 'object') {
+      SECTION_WEIGHT_KEYS.forEach(function(key) {
+        if (source.sectionBold[key] !== undefined) {
+          result.sectionBold[key] = (source.sectionBold[key] === true || source.sectionBold[key] === 'true');
+        }
+      });
+    } else if (result.forceAllNormal && (source.forceAllBold === undefined || !result.forceAllBold)) {
+      result.sectionBold = { header: false, tableHead: false, tableBody: false, tableFoot: false };
+    } else if (result.forceAllBold) {
+      result.sectionBold = { header: true, tableHead: true, tableBody: true, tableFoot: true };
+    } else {
+      result.sectionBold = { header: true, tableHead: true, tableBody: false, tableFoot: true };
+    }
+
+    syncMasterFlagsFromSections(result);
 
     if (!FONT_OPTIONS_MAP[result.fontFamily]) {
       result.fontFamily = defaults.fontFamily;
@@ -819,9 +873,33 @@
     });
   }
 
+  function syncFontWeightControlsUI() {
+    syncMasterFlagsFromSections(advanceConfig);
+
+    const boldEl = document.getElementById('forceAllBold');
+    const normalEl = document.getElementById('forceAllNormal');
+    if (boldEl) boldEl.checked = Boolean(advanceConfig.forceAllBold);
+    if (normalEl) normalEl.checked = Boolean(advanceConfig.forceAllNormal);
+
+    SECTION_WEIGHT_KEYS.forEach(function(key) {
+      const isBold = Boolean(advanceConfig.sectionBold[key]);
+      const btnNormal = document.getElementById('btnWeight_' + key + '_normal');
+      const btnBold = document.getElementById('btnWeight_' + key + '_bold');
+
+      if (btnNormal) {
+        btnNormal.classList.toggle('is-active-normal', !isBold);
+        btnNormal.setAttribute('aria-pressed', !isBold ? 'true' : 'false');
+      }
+      if (btnBold) {
+        btnBold.classList.toggle('is-active-bold', isBold);
+        btnBold.setAttribute('aria-pressed', isBold ? 'true' : 'false');
+      }
+    });
+  }
+
   function syncAdvanceConfigToUI() {
     document.getElementById('confPaperSize').value = advanceConfig.paperSize ? advanceConfig.paperSize : 'letter';
-    document.getElementById('forceAllBold').checked = Boolean(advanceConfig.forceAllBold);
+    syncFontWeightControlsUI();
 
     const fontSelect = document.getElementById('adv_fontFamily');
     if (fontSelect) {
@@ -870,9 +948,36 @@
     syncSortModeBadges();
   }
 
-  function onPaperOrBoldChange() {
+  function onPaperOrBoldChange(changedSource) {
+    const boldEl = document.getElementById('forceAllBold');
+    const normalEl = document.getElementById('forceAllNormal');
+
     advanceConfig.paperSize = document.getElementById('confPaperSize').value;
-    advanceConfig.forceAllBold = document.getElementById('forceAllBold').checked;
+
+    if (changedSource === 'bold' && boldEl) {
+      if (boldEl.checked) {
+        advanceConfig.sectionBold = { header: true, tableHead: true, tableBody: true, tableFoot: true };
+      } else {
+        advanceConfig.sectionBold = { header: true, tableHead: true, tableBody: false, tableFoot: true };
+      }
+    } else if (changedSource === 'normal' && normalEl) {
+      if (normalEl.checked) {
+        advanceConfig.sectionBold = { header: false, tableHead: false, tableBody: false, tableFoot: false };
+      } else {
+        advanceConfig.sectionBold = { header: true, tableHead: true, tableBody: false, tableFoot: true };
+      }
+    }
+
+    syncFontWeightControlsUI();
+    persistAdvanceConfig();
+    updatePreviewOnly();
+  }
+
+  function setSectionFontWeight(sectionKey, isBold) {
+    if (SECTION_WEIGHT_KEYS.indexOf(sectionKey) === -1) return;
+    advanceConfig.sectionBold = getNormalizedSectionBold(advanceConfig);
+    advanceConfig.sectionBold[sectionKey] = Boolean(isBold);
+    syncFontWeightControlsUI();
     persistAdvanceConfig();
     updatePreviewOnly();
   }
@@ -896,7 +1001,7 @@
     const prevSortMode = safeStr(advanceConfig.sortMode);
 
     advanceConfig.paperSize = document.getElementById('confPaperSize').value;
-    advanceConfig.forceAllBold = document.getElementById('forceAllBold').checked;
+    syncMasterFlagsFromSections(advanceConfig);
 
     const selectedFont = safeStr(document.getElementById('adv_fontFamily').value);
     advanceConfig.fontFamily = FONT_OPTIONS_MAP[selectedFont] ? selectedFont : 'Inter';
@@ -1570,8 +1675,17 @@
     const admin = safeStr(document.getElementById('confAdmin').value);
     const tanggalRaw = safeStr(document.getElementById('confTanggal').value);
     const tanggalFormatted = formatDateDMY(tanggalRaw);
-    const isForceBold = document.getElementById('forceAllBold').checked;
     const fontInfo = getSelectedFontInfo();
+
+    const sectionBold = getNormalizedSectionBold(advanceConfig);
+    const headerWeightClass = sectionBold.header ? 'lht-weight-bold' : 'lht-weight-normal';
+    const tableHeadWeightClass = sectionBold.tableHead ? 'lht-weight-bold' : 'lht-weight-normal';
+    const tableBodyWeightClass = sectionBold.tableBody ? 'lht-weight-bold' : 'lht-weight-normal';
+    const tableFootWeightClass = sectionBold.tableFoot ? 'lht-weight-bold' : 'lht-weight-normal';
+
+    const headerWeightCss = sectionBold.header ? '700' : '400';
+    const bodyWeightCss = sectionBold.tableBody ? '700' : '400';
+    const footWeightCss = sectionBold.tableFoot ? '700' : '400';
 
     const sumInfo = advanceConfig.infoColWidths.reduce(function(a, b) { return a + b; }, 0);
     const totalInfoWeight = sumInfo > 0 ? sumInfo : 100;
@@ -1611,12 +1725,10 @@
         const terbayarVal = item.isRowEmpty ? '' : (nTerbayar > 0 ? formatRupiah(nTerbayar) : '');
         const terhutangVal = item.isRowEmpty ? '' : (nSisa > 0 ? formatRupiah(nSisa) : '');
 
-        const rowWeightStyle = isForceBold ? 'font-weight:700;' : '';
-
-        rowsHtml += '<tr style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; ' + rowWeightStyle + '">' +
+        rowsHtml += '<tr style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
           '<td>' + noUrut + '</td>' +
           '<td>' + kodePel + '</td>' +
-          '<td style="text-align:left; font-weight:700; padding-left:4px;">' + namaPel + '</td>' +
+          '<td style="text-align:left; font-weight:' + bodyWeightCss + '; padding-left:4px;">' + namaPel + '</td>' +
           '<td>' + umurVal + '</td>' +
           '<td style="text-align:right; padding-right:4px;">' + noFak + '</td>' +
           '<td style="text-align:right; padding-right:4px;">' + tglFak + '</td>' +
@@ -1631,29 +1743,31 @@
       const dataColgroupHtml = dataPct.map(function(pct) { return '<col style="width:' + pct + ';">'; }).join('');
 
       const pageDiv = document.createElement('div');
-      pageDiv.className = 'pdf-page' + (isForceBold ? ' force-bold-all' : '');
+      pageDiv.className = 'pdf-page';
       pageDiv.style.fontFamily = fontInfo.css;
 
       pageDiv.innerHTML =
-        '<div style="text-align:center; font-weight:bold; font-size:' + advanceConfig.titleFontSize + 'px; margin-bottom:6px; height:' + advanceConfig.titleHeight + 'px; line-height:' + advanceConfig.titleHeight + 'px;">' +
-          'LAPORAN HASIL TAGIHAN DEPO ' + escapeHtml(depo) +
+        '<div class="' + headerWeightClass + '">' +
+          '<div style="text-align:center; font-weight:' + headerWeightCss + '; font-size:' + advanceConfig.titleFontSize + 'px; margin-bottom:6px; height:' + advanceConfig.titleHeight + 'px; line-height:' + advanceConfig.titleHeight + 'px;">' +
+            'LAPORAN HASIL TAGIHAN DEPO ' + escapeHtml(depo) +
+          '</div>' +
+          '<table class="lht-header-info" style="font-size:' + advanceConfig.infoFontSize + 'px; font-family:' + fontInfo.css + ';">' +
+            '<colgroup>' + infoColgroupHtml + '</colgroup>' +
+            '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
+              '<td>Nama</td><td>: ' + escapeHtml(penagih) + '</td>' +
+              '<td>Perusahaan</td><td>: ' + escapeHtml(perusahaan) + '</td>' +
+              '<td>Divisi</td><td>: ' + escapeHtml(divisi) + '</td>' +
+              '<td>Tanggal</td><td>: ' + escapeHtml(tanggalFormatted) + '</td>' +
+            '</tr>' +
+            '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
+              '<td colspan="6"></td>' +
+              '<td>Di input oleh</td><td>: ' + escapeHtml(admin) + '</td>' +
+            '</tr>' +
+          '</table>' +
         '</div>' +
-        '<table class="lht-header-info" style="font-size:' + advanceConfig.infoFontSize + 'px; font-family:' + fontInfo.css + ';">' +
-          '<colgroup>' + infoColgroupHtml + '</colgroup>' +
-          '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
-            '<td>Nama</td><td>: ' + escapeHtml(penagih) + '</td>' +
-            '<td>Perusahaan</td><td>: ' + escapeHtml(perusahaan) + '</td>' +
-            '<td>Divisi</td><td>: ' + escapeHtml(divisi) + '</td>' +
-            '<td>Tanggal</td><td>: ' + escapeHtml(tanggalFormatted) + '</td>' +
-          '</tr>' +
-          '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
-            '<td colspan="6"></td>' +
-            '<td>Di input oleh</td><td>: ' + escapeHtml(admin) + '</td>' +
-          '</tr>' +
-        '</table>' +
         '<table class="lht-table" style="font-family:' + fontInfo.css + ';">' +
           '<colgroup>' + dataColgroupHtml + '</colgroup>' +
-          '<thead>' +
+          '<thead class="' + tableHeadWeightClass + '">' +
             '<tr style="height:' + advanceConfig.thHeight + 'px;">' +
               '<th style="font-size:' + advanceConfig.thFontSize + 'px;">No.</th>' +
               '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Kode</th>' +
@@ -1672,9 +1786,9 @@
               '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Ket</th>' +
             '</tr>' +
           '</thead>' +
-          '<tbody>' + rowsHtml + '</tbody>' +
-          '<tfoot>' +
-            '<tr style="font-weight:bold; height:' + advanceConfig.totalRowHeight + 'px; font-size:' + advanceConfig.totalFontSize + 'px;">' +
+          '<tbody class="' + tableBodyWeightClass + '">' + rowsHtml + '</tbody>' +
+          '<tfoot class="' + tableFootWeightClass + '">' +
+            '<tr style="font-weight:' + footWeightCss + '; height:' + advanceConfig.totalRowHeight + 'px; font-size:' + advanceConfig.totalFontSize + 'px;">' +
               '<td colspan="6" style="text-align:right; padding-right:6px;">TOTAL TAGIHAN</td>' +
               '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalNilai) + '</td>' +
               '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerbayar) + '</td>' +
@@ -1682,7 +1796,7 @@
               '<td colspan="3" style="text-align:center;">TOTAL BAYAR</td>' +
               '<td></td><td></td><td></td>' +
             '</tr>' +
-            '<tr style="font-weight:bold; height:' + advanceConfig.ttdRowHeight + 'px; font-size:' + advanceConfig.ttdFontSize + 'px;">' +
+            '<tr style="font-weight:' + footWeightCss + '; height:' + advanceConfig.ttdRowHeight + 'px; font-size:' + advanceConfig.ttdFontSize + 'px;">' +
               '<td colspan="9" style="text-align:right; vertical-align:middle; padding-right:6px;">TTD SALES &amp; COLLECTOR</td>' +
               '<td colspan="2"></td>' +
               '<td colspan="2" style="text-align:center; vertical-align:middle;">TGL &amp; TTD ADMIN</td>' +
@@ -1818,7 +1932,11 @@
       const { jsPDF } = window.jspdf;
       const paperVal = safeStr(document.getElementById('confPaperSize').value);
       const selectedPaper = paperVal ? paperVal : 'letter';
-      const isForceBold = document.getElementById('forceAllBold').checked;
+      const sectionBold = getNormalizedSectionBold(advanceConfig);
+      const headerPdfFontStyle = sectionBold.header ? 'bold' : 'normal';
+      const headPdfFontStyle = sectionBold.tableHead ? 'bold' : 'normal';
+      const bodyPdfFontStyle = sectionBold.tableBody ? 'bold' : 'normal';
+      const footPdfFontStyle = sectionBold.tableFoot ? 'bold' : 'normal';
       const fontInfo = getSelectedFontInfo();
       const pdfFontFamily = fontInfo.pdf;
 
@@ -1881,13 +1999,13 @@
       pagesData.forEach(function(pageItems, pIdx) {
         if (pIdx > 0) doc.addPage();
 
-        doc.setFont(pdfFontFamily, 'bold');
+        doc.setFont(pdfFontFamily, headerPdfFontStyle);
         doc.setFontSize(pdfTitleFontPt);
         const titleY = 11;
         doc.text('LAPORAN HASIL TAGIHAN DEPO ' + depo, pageWidth / 2, titleY, { align: 'center' });
 
         doc.setFontSize(pdfInfoFontPt);
-        doc.setFont(pdfFontFamily, 'bold');
+        doc.setFont(pdfFontFamily, headerPdfFontStyle);
 
         const infoRow1Y = titleY + ((advanceConfig.titleHeight / 20) * 7);
         const infoRow2Y = infoRow1Y + ((advanceConfig.infoRowHeight / 16) * 4.5);
@@ -1937,17 +2055,17 @@
 
         const tableFoot = [
           [
-            { content: 'TOTAL TAGIHAN', colSpan: 6, styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: formatRupiah(totalNilai), styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: formatRupiah(totalTerbayar), styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: formatRupiah(totalTerhutang), styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: 'TOTAL BAYAR', colSpan: 3, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: 'TOTAL TAGIHAN', colSpan: 6, styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatRupiah(totalNilai), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatRupiah(totalTerbayar), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatRupiah(totalTerhutang), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: 'TOTAL BAYAR', colSpan: 3, styles: { halign: 'center', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
             '', '', ''
           ],
           [
-            { content: 'TTD SALES & COLLECTOR', colSpan: 9, styles: { halign: 'right', valign: 'middle', fontStyle: 'bold', fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
+            { content: 'TTD SALES & COLLECTOR', colSpan: 9, styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
             { content: '', colSpan: 2, styles: { minCellHeight: pdfTtdMinHeightMm } },
-            { content: 'TGL & TTD ADMIN', colSpan: 2, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
+            { content: 'TGL & TTD ADMIN', colSpan: 2, styles: { halign: 'center', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
             { content: '', colSpan: 2, styles: { minCellHeight: pdfTtdMinHeightMm } }
           ]
         ];
@@ -1962,7 +2080,7 @@
           styles: {
             font: pdfFontFamily,
             fontSize: pdfTdFontPt,
-            fontStyle: isForceBold ? 'bold' : 'normal',
+            fontStyle: bodyPdfFontStyle,
             cellPadding: 1.1,
             minCellHeight: pdfTdMinHeightMm,
             halign: 'center',
@@ -1979,7 +2097,7 @@
             lineWidth: 0.2,
             fontSize: pdfThFontPt,
             minCellHeight: (advanceConfig.thHeight / 22) * 5.8,
-            fontStyle: 'bold',
+            fontStyle: headPdfFontStyle,
             halign: 'center'
           },
           footStyles: {
@@ -1988,13 +2106,13 @@
             textColor: [0, 0, 0],
             lineColor: [0, 0, 0],
             lineWidth: 0.2,
-            fontStyle: 'bold',
+            fontStyle: footPdfFontStyle,
             valign: 'middle'
           },
           columnStyles: {
             0: { cellWidth: colWidths[0], halign: 'center' },
             1: { cellWidth: colWidths[1], halign: 'center' },
-            2: { cellWidth: colWidths[2], halign: 'left', fontStyle: 'bold' },
+            2: { cellWidth: colWidths[2], halign: 'left', fontStyle: bodyPdfFontStyle },
             3: { cellWidth: colWidths[3], halign: 'center' },
             4: { cellWidth: colWidths[4], halign: 'right' },
             5: { cellWidth: colWidths[5], halign: 'right' },

@@ -84,40 +84,89 @@
       </div>
     </div>
 
-    <div class="no-print bg-blue-50 rounded-2xl shadow-sm p-3.5 border border-blue-200 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 text-xs sm:text-sm">
-      <div class="flex flex-wrap items-center gap-3">
-        <div id="saveTargetWrapper" class="hidden flex flex-wrap items-center gap-2 bg-emerald-50/80 px-3 py-1.5 rounded-xl border border-emerald-300 shadow-sm">
-          <label for="confSaveTarget" class="font-bold text-emerald-900 inline-flex items-center gap-1.5 whitespace-nowrap">
-            <i data-lucide="database" class="w-4 h-4 shrink-0 text-emerald-700"></i>
-            <span>Simpan Data Ke:</span>
+    <div class="no-print bg-blue-50 rounded-2xl shadow-sm p-3.5 border border-blue-200 flex flex-col gap-3 text-xs sm:text-sm">
+      <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <div id="saveTargetWrapper" class="hidden flex flex-wrap items-center gap-2 bg-emerald-50/80 px-3 py-1.5 rounded-xl border border-emerald-300 shadow-sm">
+            <label for="confSaveTarget" class="font-bold text-emerald-900 inline-flex items-center gap-1.5 whitespace-nowrap">
+              <i data-lucide="database" class="w-4 h-4 shrink-0 text-emerald-700"></i>
+              <span>Simpan Data Ke:</span>
+            </label>
+            <select id="confSaveTarget" data-cselect-inline="true" data-cselect-accent="emerald" data-cselect-minw="190px" onchange="onSaveTargetChange()" class="cselect-native"></select>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="confPaperSize" class="font-bold text-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap">
+              <i data-lucide="printer" class="w-4 h-4 shrink-0 text-blue-700"></i>
+              <span>Ukuran Kertas Cetak:</span>
+            </label>
+            <select id="confPaperSize" data-cselect-inline="true" data-cselect-accent="blue" data-cselect-minw="265px" onchange="onPaperOrBoldChange('paper')" class="cselect-native">
+              <option value="letter" selected>Continuous Form / Letter (279 x 216 mm)</option>
+              <option value="a4">A4 Landscape (297 x 210 mm)</option>
+            </select>
+          </div>
+
+          <label for="forceAllBold" class="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-xl border border-blue-300 shadow-sm hover:bg-blue-100 transition select-none">
+            <input type="checkbox" id="forceAllBold" checked onchange="onPaperOrBoldChange('bold')" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
+            <span class="font-bold text-blue-900 inline-flex items-center gap-1.5">
+              <i data-lucide="bold" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>Paksa Semua Huruf Tebal (Bold)</span>
+            </span>
           </label>
-          <select id="confSaveTarget" data-cselect-inline="true" data-cselect-accent="emerald" data-cselect-minw="190px" onchange="onSaveTargetChange()" class="cselect-native"></select>
+
+          <label for="forceAllNormal" class="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-xl border border-blue-300 shadow-sm hover:bg-blue-100 transition select-none">
+            <input type="checkbox" id="forceAllNormal" onchange="onPaperOrBoldChange('normal')" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
+            <span class="font-bold text-blue-900 inline-flex items-center gap-1.5">
+              <i data-lucide="type" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>Paksa Semua Huruf Normal</span>
+            </span>
+          </label>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <label for="confPaperSize" class="font-bold text-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap">
-            <i data-lucide="printer" class="w-4 h-4 shrink-0 text-blue-700"></i>
-            <span>Ukuran Kertas Cetak:</span>
-          </label>
-          <select id="confPaperSize" data-cselect-inline="true" data-cselect-accent="blue" data-cselect-minw="265px" onchange="onPaperOrBoldChange()" class="cselect-native">
-            <option value="letter" selected>Continuous Form / Letter (279 x 216 mm)</option>
-            <option value="a4">A4 Landscape (297 x 210 mm)</option>
-          </select>
-        </div>
-
-        <label for="forceAllBold" class="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-xl border border-blue-300 shadow-sm hover:bg-blue-100 transition select-none">
-          <input type="checkbox" id="forceAllBold" checked onchange="onPaperOrBoldChange()" class="w-4 h-4 text-blue-600 rounded focus:ring-blue-500">
-          <span class="font-bold text-blue-900 inline-flex items-center gap-1.5">
-            <i data-lucide="bold" class="w-3.5 h-3.5 shrink-0"></i>
-            <span>Paksa Semua Huruf Tebal (Bold)</span>
-          </span>
-        </label>
+        <button onclick="toggleAdvancePanel()" id="btnToggleAdvance" class="btn-animated bg-slate-800 hover:bg-slate-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 shrink-0">
+          <i data-lucide="settings" class="w-3.5 h-3.5 shrink-0"></i>
+          <span id="textToggleAdvance">Mode Advance (Tata Letak, Font & Sortir)</span>
+        </button>
       </div>
 
-      <button onclick="toggleAdvancePanel()" id="btnToggleAdvance" class="btn-animated bg-slate-800 hover:bg-slate-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 shrink-0">
-        <i data-lucide="settings" class="w-3.5 h-3.5 shrink-0"></i>
-        <span id="textToggleAdvance">Mode Advance (Tata Letak, Font & Sortir)</span>
-      </button>
+      <div class="border-t border-blue-200/80 pt-2.5 flex flex-wrap items-center gap-2 text-xs">
+        <span class="font-bold text-blue-900 inline-flex items-center gap-1.5 mr-1 whitespace-nowrap">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-blue-700 shrink-0"></i>
+          <span>Atur Bold / Normal Per Bagian:</span>
+        </span>
+
+        <div class="weight-part-card">
+          <span class="weight-part-label">Judul &amp; Info Header</span>
+          <div class="weight-seg-group" role="group" aria-label="Ketebalan Judul dan Info Header">
+            <button type="button" id="btnWeight_header_normal" onclick="setSectionFontWeight('header', false)" class="weight-seg-btn">Normal</button>
+            <button type="button" id="btnWeight_header_bold" onclick="setSectionFontWeight('header', true)" class="weight-seg-btn">Bold</button>
+          </div>
+        </div>
+
+        <div class="weight-part-card">
+          <span class="weight-part-label">Header Tabel</span>
+          <div class="weight-seg-group" role="group" aria-label="Ketebalan Header Tabel">
+            <button type="button" id="btnWeight_tableHead_normal" onclick="setSectionFontWeight('tableHead', false)" class="weight-seg-btn">Normal</button>
+            <button type="button" id="btnWeight_tableHead_bold" onclick="setSectionFontWeight('tableHead', true)" class="weight-seg-btn">Bold</button>
+          </div>
+        </div>
+
+        <div class="weight-part-card">
+          <span class="weight-part-label">Isi Data Faktur</span>
+          <div class="weight-seg-group" role="group" aria-label="Ketebalan Isi Data Faktur">
+            <button type="button" id="btnWeight_tableBody_normal" onclick="setSectionFontWeight('tableBody', false)" class="weight-seg-btn">Normal</button>
+            <button type="button" id="btnWeight_tableBody_bold" onclick="setSectionFontWeight('tableBody', true)" class="weight-seg-btn">Bold</button>
+          </div>
+        </div>
+
+        <div class="weight-part-card">
+          <span class="weight-part-label">Total &amp; TTD</span>
+          <div class="weight-seg-group" role="group" aria-label="Ketebalan Total dan TTD">
+            <button type="button" id="btnWeight_tableFoot_normal" onclick="setSectionFontWeight('tableFoot', false)" class="weight-seg-btn">Normal</button>
+            <button type="button" id="btnWeight_tableFoot_bold" onclick="setSectionFontWeight('tableFoot', true)" class="weight-seg-btn">Bold</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div id="advanceSettingsPanel" class="no-print hidden bg-white rounded-2xl shadow-md p-5 border-2 border-slate-300 space-y-5 text-xs">
