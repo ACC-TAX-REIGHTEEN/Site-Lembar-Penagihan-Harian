@@ -42,10 +42,81 @@
     page-break-after: avoid !important;
   }
 
-  .force-bold-all,
-  .force-bold-all * {
+  .lht-weight-bold,
+  .lht-weight-bold * {
     font-weight: 700 !important;
     color: #000000 !important;
+  }
+
+  .lht-weight-normal,
+  .lht-weight-normal * {
+    font-weight: 400 !important;
+    color: #000000 !important;
+  }
+
+  .weight-part-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background-color: #ffffff;
+    border: 1px solid #bfdbfe;
+    border-radius: 0.75rem;
+    padding: 4px 6px 4px 10px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+
+  .weight-part-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #1e3a8a;
+    white-space: nowrap;
+  }
+
+  .weight-seg-group {
+    display: inline-flex;
+    align-items: center;
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .weight-seg-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 3px 8px;
+    border-radius: 0.375rem;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .weight-seg-btn:hover {
+    color: #0f172a;
+    background-color: #e2e8f0;
+  }
+
+  .weight-seg-btn.is-active-bold {
+    background-color: #1e40af;
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(30, 64, 175, 0.25);
+  }
+
+  body.theme-sbb .weight-seg-btn.is-active-bold {
+    background-color: #991b1b;
+    box-shadow: 0 1px 2px rgba(153, 27, 27, 0.25);
+  }
+
+  .weight-seg-btn.is-active-normal {
+    background-color: #334155;
+    color: #ffffff;
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(51, 65, 85, 0.25);
   }
 
   table.lht-header-info {
