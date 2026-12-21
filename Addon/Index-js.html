@@ -4,7 +4,10 @@
   let selectedCustomerKeys = new Set();
   let renderedFilteredItems = [];
   let uncheckedInvoiceKeys = new Set();
-  let customEmptyRowsCount = 0;
+  let customEmptyRows = [];
+  let emptyRowSeqCounter = 1;
+  let isEmptyRowEditEnabled = false;
+  let isEmptyRowMergeEnabled = false;
   let currentActiveItems = [];
   let smartFillRules = [];
   let saveTargetList = [];
@@ -557,7 +560,309 @@
   }
 
   function resetEmptyRows() {
-    customEmptyRowsCount = 0;
+    customEmptyRows = [];
+  }
+
+  function createEmptyRowObject() {
+    const id = 'empty_' + emptyRowSeqCounter;
+    emptyRowSeqCounter++;
+    return {
+      emptyId: id,
+      isRowEmpty: true,
+      positionIndex: null,
+      noPelanggan: '',
+      namaPelanggan: '',
+      umur: '',
+      noFaktur: '',
+      tglFaktur: '',
+      nilaiFaktur: '',
+      terbayar: '',
+      sisaPiutang: '',
+      bgBank: '',
+      noBgRek: '',
+      tglBayar: '',
+      nilaiTfBg: '',
+      nilaiTunai: '',
+      ket: '',
+      isMergedNilai: false,
+      mergedNilaiText: ''
+    };
+  }
+
+  function findEmptyRowById(emptyId) {
+    return customEmptyRows.find(function(row) {
+      return row.emptyId === emptyId;
+    }) || null;
+  }
+
+  function parseManualAmount(val) {
+    const str = safeStr(val).trim();
+    if (!str) return null;
+    const cleaned = str.replace(/^rp\s*/i, '').replace(/\s+/g, '');
+    if (!cleaned) return null;
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+      const n1 = Number(cleaned.replace(/\./g, '').replace(',', '.'));
+      return isNaN(n1) ? null : n1;
+    }
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) {
+      const n2 = Number(cleaned.replace(/,/g, ''));
+      return isNaN(n2) ? null : n2;
+    }
+    if (/^-?\d+(,\d+)?$/.test(cleaned)) {
+      const n3 = Number(cleaned.replace(',', '.'));
+      return isNaN(n3) ? null : n3;
+    }
+    if (/^-?\d+(\.\d+)?$/.test(cleaned)) {
+      const n4 = Number(cleaned);
+      return isNaN(n4) ? null : n4;
+    }
+    return null;
+  }
+
+  function formatManualAmountDisplay(val) {
+    const str = safeStr(val).trim();
+    if (!str) return '';
+    const parsed = parseManualAmount(str);
+    if (parsed !== null) {
+      return formatRupiah(parsed);
+    }
+    return str;
+  }
+
+  function getNumericContribution(item, fieldName) {
+    if (!item) return 0;
+    if (item.isRowEmpty) {
+      if (item.isMergedNilai) return 0;
+      const parsed = parseManualAmount(item[fieldName]);
+      return parsed !== null ? parsed : 0;
+    }
+    const n = Number(item[fieldName]);
+    return n ? n : 0;
+  }
+
+  function buildOrderedActiveItems(sortedInvoiceItems) {
+    const result = Array.isArray(sortedInvoiceItems) ? sortedInvoiceItems.slice() : [];
+    if (customEmptyRows.length === 0) return result;
+
+    const pinned = [];
+    const unpinned = [];
+
+    customEmptyRows.forEach(function(row, orderIdx) {
+      if (typeof row.positionIndex === 'number' && !isNaN(row.positionIndex)) {
+        pinned.push({ row: row, pos: row.positionIndex, orderIdx: orderIdx });
+      } else {
+        unpinned.push(row);
+      }
+    });
+
+    pinned.sort(function(a, b) {
+      if (a.pos !== b.pos) return a.pos - b.pos;
+      return a.orderIdx - b.orderIdx;
+    });
+
+    pinned.forEach(function(entry) {
+      const targetPos = Math.max(0, Math.min(entry.pos, result.length));
+      result.splice(targetPos, 0, entry.row);
+    });
+
+    unpinned.forEach(function(row) {
+      result.push(row);
+    });
+
+    return result;
+  }
+
+  function onEmptyRowModeChange() {
+    flushActiveEditableCell();
+    const editToggle = document.getElementById('toggleEmptyRowEdit');
+    const mergeToggle = document.getElementById('toggleEmptyRowMerge');
+    isEmptyRowEditEnabled = editToggle ? Boolean(editToggle.checked) : false;
+    isEmptyRowMergeEnabled = mergeToggle ? Boolean(mergeToggle.checked) : false;
+    updateEmptyRowCanvasHint();
+    renderPDFPreview(currentActiveItems);
+  }
+
+  function updateEmptyRowCanvasHint() {
+    const hintEl = document.getElementById('emptyRowCanvasHint');
+    if (!hintEl) return;
+    const parts = [];
+    if (isEmptyRowEditEnabled) {
+      parts.push('Mode Edit Aktif: ketik langsung pada sel baris kosong dan gunakan tombol panah di kanan baris untuk memindahkan posisi.');
+    }
+    if (isEmptyRowMergeEnabled) {
+      parts.push('Mode Merge Aktif: klik tombol Merge di kanan baris kosong untuk menggabungkan atau memisahkan kolom Nilai Faktur, Terbayar, dan Terhutang.');
+    }
+    if (parts.length > 0) {
+      hintEl.innerHTML = '<i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i><span>' + escapeHtml(parts.join(' ')) + '</span>';
+      hintEl.classList.remove('hidden');
+      hintEl.classList.add('inline-flex');
+      refreshLucideIcons();
+    } else {
+      hintEl.classList.add('hidden');
+      hintEl.classList.remove('inline-flex');
+      hintEl.innerHTML = '';
+    }
+  }
+
+  function flushActiveEditableCell() {
+    const active = document.activeElement;
+    if (active && active.getAttribute && active.getAttribute('contenteditable') === 'true' && active.hasAttribute('data-empty-id')) {
+      active.blur();
+    }
+  }
+
+  function moveEmptyRow(emptyId, direction) {
+    flushActiveEditableCell();
+    const currIdx = currentActiveItems.findIndex(function(item) {
+      return item && item.isRowEmpty && item.emptyId === emptyId;
+    });
+    if (currIdx === -1) return;
+    const targetIdx = currIdx + direction;
+    if (targetIdx < 0 || targetIdx >= currentActiveItems.length) return;
+
+    const updated = currentActiveItems.slice();
+    const temp = updated[currIdx];
+    updated[currIdx] = updated[targetIdx];
+    updated[targetIdx] = temp;
+
+    updated.forEach(function(item, idx) {
+      item.noUrutKanvas = idx + 1;
+      if (item.isRowEmpty) {
+        item.positionIndex = idx;
+      }
+    });
+
+    currentActiveItems = updated;
+    renderPDFPreview(currentActiveItems);
+  }
+
+  function toggleEmptyRowMerge(emptyId) {
+    flushActiveEditableCell();
+    if (!isEmptyRowMergeEnabled) return;
+    const row = findEmptyRowById(emptyId);
+    if (!row) return;
+
+    if (!row.isMergedNilai) {
+      if (!safeStr(row.mergedNilaiText).trim()) {
+        const existingParts = [row.nilaiFaktur, row.terbayar, row.sisaPiutang]
+          .map(function(v) { return formatManualAmountDisplay(v); })
+          .filter(function(v) { return v !== ''; });
+        if (existingParts.length > 0) {
+          row.mergedNilaiText = existingParts.join(' / ');
+        }
+      }
+      row.isMergedNilai = true;
+    } else {
+      row.isMergedNilai = false;
+    }
+
+    renderPDFPreview(currentActiveItems);
+  }
+
+  function readEditableCellText(el) {
+    if (!el) return '';
+    const raw = typeof el.innerText === 'string' ? el.innerText : safeStr(el.textContent);
+    return raw.replace(/\u00a0/g, ' ').replace(/\r\n/g, '\n').replace(/\n+$/, '').trim();
+  }
+
+  function updatePageFooterTotals(pageIdx) {
+    const pageDiv = document.querySelector('#pdfPrintArea .pdf-page[data-page-idx="' + pageIdx + '"]');
+    if (!pageDiv) return;
+    const pageItems = currentActiveItems.slice(pageIdx * 17, pageIdx * 17 + 17);
+    let totalNilai = 0;
+    let totalTerbayar = 0;
+    let totalTerhutang = 0;
+
+    pageItems.forEach(function(item) {
+      totalNilai += getNumericContribution(item, 'nilaiFaktur');
+      totalTerbayar += getNumericContribution(item, 'terbayar');
+      totalTerhutang += getNumericContribution(item, 'sisaPiutang');
+    });
+
+    const elNilai = pageDiv.querySelector('.lht-total-nilai');
+    const elTerbayar = pageDiv.querySelector('.lht-total-terbayar');
+    const elTerhutang = pageDiv.querySelector('.lht-total-terhutang');
+
+    if (elNilai) elNilai.textContent = formatRupiah(totalNilai);
+    if (elTerbayar) elTerbayar.textContent = formatRupiah(totalTerbayar);
+    if (elTerhutang) elTerhutang.textContent = formatRupiah(totalTerhutang);
+  }
+
+  function bindEmptyRowCellEvents(container) {
+    if (!container) return;
+    const editables = container.querySelectorAll('[data-empty-id][data-field][contenteditable="true"]');
+    const numericFields = ['nilaiFaktur', 'terbayar', 'sisaPiutang'];
+
+    editables.forEach(function(el) {
+      el.addEventListener('input', function() {
+        const emptyId = el.getAttribute('data-empty-id');
+        const field = el.getAttribute('data-field');
+        const row = findEmptyRowById(emptyId);
+        if (!row || !field) return;
+        row[field] = readEditableCellText(el);
+        if (numericFields.indexOf(field) !== -1) {
+          const pageDiv = el.closest('.pdf-page');
+          if (pageDiv) {
+            const pIdx = parseInt(pageDiv.getAttribute('data-page-idx'), 10);
+            if (!isNaN(pIdx)) updatePageFooterTotals(pIdx);
+          }
+        }
+      });
+
+      el.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          el.blur();
+        }
+      });
+
+      el.addEventListener('paste', function(e) {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+        if (document.queryCommandSupported && document.queryCommandSupported('insertText')) {
+          document.execCommand('insertText', false, text);
+        } else {
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0) {
+            const range = sel.getRangeAt(0);
+            range.deleteContents();
+            range.insertNode(document.createTextNode(text));
+            range.collapse(false);
+          }
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      });
+
+      el.addEventListener('blur', function() {
+        const emptyId = el.getAttribute('data-empty-id');
+        const field = el.getAttribute('data-field');
+        const row = findEmptyRowById(emptyId);
+        if (!row || !field) return;
+        const cleaned = readEditableCellText(el);
+        row[field] = cleaned;
+        if (numericFields.indexOf(field) !== -1) {
+          const formatted = formatManualAmountDisplay(cleaned);
+          if (formatted !== el.textContent) {
+            el.textContent = formatted;
+          }
+          const pageDiv = el.closest('.pdf-page');
+          if (pageDiv) {
+            const pIdx = parseInt(pageDiv.getAttribute('data-page-idx'), 10);
+            if (!isNaN(pIdx)) updatePageFooterTotals(pIdx);
+          }
+        }
+      });
+    });
+
+    const actionHosts = container.querySelectorAll('td.lht-empty-action-host');
+    actionHosts.forEach(function(td) {
+      td.addEventListener('click', function(e) {
+        if (e.target === td) {
+          const inner = td.querySelector('.lht-empty-cell-inner[contenteditable="true"]');
+          if (inner) inner.focus();
+        }
+      });
+    });
   }
 
   function resetUncheckedInvoicesMemory() {
@@ -834,7 +1139,7 @@
           result.sectionBold[key] = (source.sectionBold[key] === true || source.sectionBold[key] === 'true');
         }
       });
-    } else if (result.forceAllNormal && (source.forceAllBold === undefined || !result.forceAllBold)) {
+    } else if (result.forceAllNormal && (source.forceAllBold === undefined || !source.forceAllBold)) {
       result.sectionBold = { header: false, tableHead: false, tableBody: false, tableFoot: false };
     } else if (result.forceAllBold) {
       result.sectionBold = { header: true, tableHead: true, tableBody: true, tableFoot: true };
@@ -1526,7 +1831,7 @@
 
     renderedFilteredItems = sortItemsByCustomerAZ(filtered);
 
-    if (renderedFilteredItems.length === 0 && customEmptyRowsCount === 0) {
+    if (renderedFilteredItems.length === 0 && customEmptyRows.length === 0) {
       tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-gray-400">Silakan centang pelanggan di atas untuk menampilkan faktur.</td></tr>';
       currentActiveItems = [];
       syncMasterCheckboxState();
@@ -1534,8 +1839,8 @@
       return;
     }
 
-    if (renderedFilteredItems.length === 0 && customEmptyRowsCount > 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-blue-600 font-semibold">Menampilkan ' + customEmptyRowsCount + ' baris kosong pada kanvas pratinjau.</td></tr>';
+    if (renderedFilteredItems.length === 0 && customEmptyRows.length > 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="p-4 text-blue-600 font-semibold">Menampilkan ' + customEmptyRows.length + ' baris kosong pada kanvas pratinjau.</td></tr>';
     } else {
       renderedFilteredItems.forEach(function(item, idx) {
         const invKey = getInvoiceUniqueKey(item);
@@ -1568,7 +1873,8 @@
   }
 
   function addEmptyRow() {
-    customEmptyRowsCount++;
+    flushActiveEditableCell();
+    customEmptyRows.push(createEmptyRowObject());
     if (renderedFilteredItems.length > 0) {
       updateCheckedRows();
     } else {
@@ -1577,8 +1883,9 @@
   }
 
   function removeEmptyRow() {
-    if (customEmptyRowsCount > 0) {
-      customEmptyRowsCount--;
+    flushActiveEditableCell();
+    if (customEmptyRows.length > 0) {
+      customEmptyRows.pop();
       if (renderedFilteredItems.length > 0) {
         updateCheckedRows();
       } else {
@@ -1613,21 +1920,8 @@
       }
     });
 
-    const activeItems = sortItemsByCustomerAZ(selectedInvoiceItems);
-
-    for (let i = 0; i < customEmptyRowsCount; i++) {
-      activeItems.push({
-        isRowEmpty: true,
-        noPelanggan: '',
-        namaPelanggan: '',
-        noFaktur: '',
-        tglFaktur: '',
-        umur: '',
-        nilaiFaktur: 0,
-        terbayar: 0,
-        sisaPiutang: 0
-      });
-    }
+    const sortedInvoices = sortItemsByCustomerAZ(selectedInvoiceItems);
+    const activeItems = buildOrderedActiveItems(sortedInvoices);
 
     activeItems.forEach(function(item, index) {
       item.noUrutKanvas = index + 1;
@@ -1660,11 +1954,12 @@
       return;
     }
 
-    const sortedCanvasItems = sortItemsByCustomerAZ(items);
+    const orderedCanvasItems = items;
+    const showEmptyToolbar = (isEmptyRowEditEnabled || isEmptyRowMergeEnabled) && customEmptyRows.length > 0;
 
     const pagesData = [];
-    for (let i = 0; i < sortedCanvasItems.length; i += 17) {
-      pagesData.push(sortedCanvasItems.slice(i, i + 17));
+    for (let i = 0; i < orderedCanvasItems.length; i += 17) {
+      pagesData.push(orderedCanvasItems.slice(i, i + 17));
     }
 
     const depoVal = safeStr(document.getElementById('confDepo').value);
@@ -1704,46 +1999,108 @@
       let rowsHtml = '';
 
       pageItems.forEach(function(item, rIdx) {
-        const nFaktur = Number(item.nilaiFaktur) ? Number(item.nilaiFaktur) : 0;
-        const nTerbayar = Number(item.terbayar) ? Number(item.terbayar) : 0;
-        const nSisa = Number(item.sisaPiutang) ? Number(item.sisaPiutang) : 0;
+        totalNilai += getNumericContribution(item, 'nilaiFaktur');
+        totalTerbayar += getNumericContribution(item, 'terbayar');
+        totalTerhutang += getNumericContribution(item, 'sisaPiutang');
 
-        totalNilai += nFaktur;
-        totalTerbayar += nTerbayar;
-        totalTerhutang += nSisa;
-
-        const nomorKanvas = pIdx * 17 + rIdx + 1;
+        const globalIdx = pIdx * 17 + rIdx;
+        const nomorKanvas = globalIdx + 1;
         item.noUrutKanvas = nomorKanvas;
-
         const noUrut = String(nomorKanvas);
-        const kodePel = item.isRowEmpty ? '' : escapeHtml(item.noPelanggan);
-        const namaPel = item.isRowEmpty ? '' : escapeHtml(item.namaPelanggan);
-        const umurVal = item.isRowEmpty ? '' : escapeHtml(item.umur);
-        const noFak = item.isRowEmpty ? '' : escapeHtml(item.noFaktur);
-        const tglFak = item.isRowEmpty ? '' : escapeHtml(item.tglFaktur);
-        const nilaiFakturVal = item.isRowEmpty ? '' : (nFaktur > 0 ? formatRupiah(nFaktur) : '');
-        const terbayarVal = item.isRowEmpty ? '' : (nTerbayar > 0 ? formatRupiah(nTerbayar) : '');
-        const terhutangVal = item.isRowEmpty ? '' : (nSisa > 0 ? formatRupiah(nSisa) : '');
 
-        rowsHtml += '<tr style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
-          '<td>' + noUrut + '</td>' +
-          '<td>' + kodePel + '</td>' +
-          '<td style="text-align:left; font-weight:' + bodyWeightCss + '; padding-left:4px;">' + namaPel + '</td>' +
-          '<td>' + umurVal + '</td>' +
-          '<td style="text-align:right; padding-right:4px;">' + noFak + '</td>' +
-          '<td style="text-align:right; padding-right:4px;">' + tglFak + '</td>' +
-          '<td style="text-align:right; padding-right:4px;">' + nilaiFakturVal + '</td>' +
-          '<td style="text-align:right; padding-right:4px;">' + terbayarVal + '</td>' +
-          '<td style="text-align:right; padding-right:4px;">' + terhutangVal + '</td>' +
-          '<td></td><td></td><td></td><td></td><td></td><td></td>' +
-        '</tr>';
+        if (item.isRowEmpty) {
+          const safeEmptyId = escapeHtml(item.emptyId);
+          const rowEditClass = isEmptyRowEditEnabled ? 'lht-empty-row-editable' : '';
+          const cellEditClass = isEmptyRowEditEnabled ? ' lht-editable-cell' : '';
+
+          function editableAttr(fieldName) {
+            return isEmptyRowEditEnabled
+              ? ' contenteditable="true" data-empty-id="' + safeEmptyId + '" data-field="' + fieldName + '"'
+              : '';
+          }
+
+          let amountColsHtml = '';
+          if (item.isMergedNilai) {
+            amountColsHtml = '<td colspan="3" class="' + cellEditClass.trim() + '" style="text-align:center; padding:2px 4px;"' + editableAttr('mergedNilaiText') + '>' + escapeHtml(item.mergedNilaiText) + '</td>';
+          } else {
+            amountColsHtml =
+              '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('nilaiFaktur') + '>' + escapeHtml(formatManualAmountDisplay(item.nilaiFaktur)) + '</td>' +
+              '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('terbayar') + '>' + escapeHtml(formatManualAmountDisplay(item.terbayar)) + '</td>' +
+              '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('sisaPiutang') + '>' + escapeHtml(formatManualAmountDisplay(item.sisaPiutang)) + '</td>';
+          }
+
+          let toolbarButtonsHtml = '';
+          if (isEmptyRowEditEnabled) {
+            const disableUp = globalIdx === 0 ? ' disabled' : '';
+            const disableDown = globalIdx === orderedCanvasItems.length - 1 ? ' disabled' : '';
+            toolbarButtonsHtml +=
+              '<button type="button" tabindex="-1" class="lht-empty-tool-btn" title="Pindah ke atas" onclick="moveEmptyRow(\'' + safeEmptyId + '\', -1)"' + disableUp + '>' +
+                '<i data-lucide="arrow-up" class="w-3 h-3"></i>' +
+              '</button>' +
+              '<button type="button" tabindex="-1" class="lht-empty-tool-btn" title="Pindah ke bawah" onclick="moveEmptyRow(\'' + safeEmptyId + '\', 1)"' + disableDown + '>' +
+                '<i data-lucide="arrow-down" class="w-3 h-3"></i>' +
+              '</button>';
+          }
+          if (isEmptyRowMergeEnabled) {
+            const mergeBtnClass = item.isMergedNilai ? 'lht-empty-tool-btn is-merged' : 'lht-empty-tool-btn';
+            const mergeIcon = item.isMergedNilai ? 'split' : 'merge';
+            const mergeTitle = item.isMergedNilai
+              ? 'Pisahkan kolom Nilai Faktur, Terbayar, dan Terhutang'
+              : 'Gabungkan kolom Nilai Faktur, Terbayar, dan Terhutang';
+            toolbarButtonsHtml +=
+              '<button type="button" tabindex="-1" class="' + mergeBtnClass + '" title="' + mergeTitle + '" onclick="toggleEmptyRowMerge(\'' + safeEmptyId + '\')">' +
+                '<i data-lucide="' + mergeIcon + '" class="w-3 h-3"></i>' +
+              '</button>';
+          }
+
+          const toolbarHtml = toolbarButtonsHtml
+            ? '<div class="no-print lht-empty-toolbar" contenteditable="false">' + toolbarButtonsHtml + '</div>'
+            : '';
+
+          rowsHtml += '<tr class="' + rowEditClass + '" style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
+            '<td>' + noUrut + '</td>' +
+            '<td class="' + cellEditClass.trim() + '"' + editableAttr('noPelanggan') + '>' + escapeHtml(item.noPelanggan) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '" style="text-align:left; font-weight:' + bodyWeightCss + '; padding-left:4px;"' + editableAttr('namaPelanggan') + '>' + escapeHtml(item.namaPelanggan) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '"' + editableAttr('umur') + '>' + escapeHtml(item.umur) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('noFaktur') + '>' + escapeHtml(item.noFaktur) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('tglFaktur') + '>' + escapeHtml(item.tglFaktur) + '</td>' +
+            amountColsHtml +
+            '<td class="' + cellEditClass.trim() + '"' + editableAttr('bgBank') + '>' + escapeHtml(item.bgBank) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '"' + editableAttr('noBgRek') + '>' + escapeHtml(item.noBgRek) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '"' + editableAttr('tglBayar') + '>' + escapeHtml(item.tglBayar) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '"' + editableAttr('nilaiTfBg') + '>' + escapeHtml(item.nilaiTfBg) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '"' + editableAttr('nilaiTunai') + '>' + escapeHtml(item.nilaiTunai) + '</td>' +
+            '<td class="lht-empty-action-host' + cellEditClass + '">' +
+              '<div class="lht-empty-cell-inner"' + editableAttr('ket') + '>' + escapeHtml(item.ket) + '</div>' +
+              toolbarHtml +
+            '</td>' +
+          '</tr>';
+        } else {
+          const nFaktur = Number(item.nilaiFaktur) ? Number(item.nilaiFaktur) : 0;
+          const nTerbayar = Number(item.terbayar) ? Number(item.terbayar) : 0;
+          const nSisa = Number(item.sisaPiutang) ? Number(item.sisaPiutang) : 0;
+
+          rowsHtml += '<tr style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
+            '<td>' + noUrut + '</td>' +
+            '<td>' + escapeHtml(item.noPelanggan) + '</td>' +
+            '<td style="text-align:left; font-weight:' + bodyWeightCss + '; padding-left:4px;">' + escapeHtml(item.namaPelanggan) + '</td>' +
+            '<td>' + escapeHtml(item.umur) + '</td>' +
+            '<td style="text-align:right; padding-right:4px;">' + escapeHtml(item.noFaktur) + '</td>' +
+            '<td style="text-align:right; padding-right:4px;">' + escapeHtml(item.tglFaktur) + '</td>' +
+            '<td style="text-align:right; padding-right:4px;">' + (nFaktur > 0 ? formatRupiah(nFaktur) : '') + '</td>' +
+            '<td style="text-align:right; padding-right:4px;">' + (nTerbayar > 0 ? formatRupiah(nTerbayar) : '') + '</td>' +
+            '<td style="text-align:right; padding-right:4px;">' + (nSisa > 0 ? formatRupiah(nSisa) : '') + '</td>' +
+            '<td></td><td></td><td></td><td></td><td></td><td></td>' +
+          '</tr>';
+        }
       });
 
       const infoColgroupHtml = infoPct.map(function(pct) { return '<col style="width:' + pct + ';">'; }).join('');
       const dataColgroupHtml = dataPct.map(function(pct) { return '<col style="width:' + pct + ';">'; }).join('');
 
       const pageDiv = document.createElement('div');
-      pageDiv.className = 'pdf-page';
+      pageDiv.className = 'pdf-page' + (showEmptyToolbar ? ' has-empty-toolbar' : '');
+      pageDiv.setAttribute('data-page-idx', pIdx);
       pageDiv.style.fontFamily = fontInfo.css;
 
       pageDiv.innerHTML =
@@ -1790,9 +2147,9 @@
           '<tfoot class="' + tableFootWeightClass + '">' +
             '<tr style="font-weight:' + footWeightCss + '; height:' + advanceConfig.totalRowHeight + 'px; font-size:' + advanceConfig.totalFontSize + 'px;">' +
               '<td colspan="6" style="text-align:right; padding-right:6px;">TOTAL TAGIHAN</td>' +
-              '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalNilai) + '</td>' +
-              '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerbayar) + '</td>' +
-              '<td style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerhutang) + '</td>' +
+              '<td class="lht-total-nilai" style="text-align:right; padding-right:4px;">' + formatRupiah(totalNilai) + '</td>' +
+              '<td class="lht-total-terbayar" style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerbayar) + '</td>' +
+              '<td class="lht-total-terhutang" style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerhutang) + '</td>' +
               '<td colspan="3" style="text-align:center;">TOTAL BAYAR</td>' +
               '<td></td><td></td><td></td>' +
             '</tr>' +
@@ -1806,6 +2163,9 @@
         '</table>';
       container.appendChild(pageDiv);
     });
+
+    bindEmptyRowCellEvents(container);
+    refreshLucideIcons();
   }
 
   function setButtonLoading(btnType, isLoading) {
@@ -1844,6 +2204,7 @@
   }
 
   function handleDirectPrintBrowser() {
+    flushActiveEditableCell();
     if (currentActiveItems.length === 0) {
       return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris!', 'warning', 'Data Belum Dipilih');
     }
@@ -1851,6 +2212,7 @@
   }
 
   function handleDirectPrintPDF() {
+    flushActiveEditableCell();
     if (currentActiveItems.length === 0) {
       return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris!', 'warning', 'Data Belum Dipilih');
     }
@@ -1862,6 +2224,7 @@
   }
 
   function handleDownloadPDFOnly() {
+    flushActiveEditableCell();
     if (currentActiveItems.length === 0) {
       return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris!', 'warning', 'Data Belum Dipilih');
     }
@@ -1877,13 +2240,14 @@
   }
 
   function executeSaveProcess(shouldDownloadPDF) {
+    flushActiveEditableCell();
     if (currentActiveItems.length === 0) {
       return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris untuk disimpan!', 'warning', 'Data Belum Dipilih');
     }
 
     recalculateItemsUmur();
 
-    const itemsToSave = sortItemsByCustomerAZ(currentActiveItems);
+    const itemsToSave = currentActiveItems.slice();
     itemsToSave.forEach(function(item, idx) {
       item.noUrutKanvas = idx + 1;
     });
@@ -1899,6 +2263,7 @@
       tanggal: document.getElementById('confTanggal').value,
       admin: document.getElementById('confAdmin').value,
       sortMode: advanceConfig.sortMode,
+      preserveRowOrder: true,
       saveTargetId: selectedTargetId
     };
 
@@ -1927,6 +2292,7 @@
 
   function generateAndDownloadPDF(isDirectPrint) {
     try {
+      flushActiveEditableCell();
       recalculateItemsUmur();
 
       const { jsPDF } = window.jspdf;
@@ -1989,11 +2355,11 @@
 
       const fileName = 'LHT_' + depo + '_' + cleanPenagih + '_' + tanggalFormatted.replace(/\//g, '-') + '.pdf';
 
-      const sortedPdfItems = sortItemsByCustomerAZ(currentActiveItems);
+      const orderedPdfItems = currentActiveItems;
 
       const pagesData = [];
-      for (let i = 0; i < sortedPdfItems.length; i += 17) {
-        pagesData.push(sortedPdfItems.slice(i, i + 17));
+      for (let i = 0; i < orderedPdfItems.length; i += 17) {
+        pagesData.push(orderedPdfItems.slice(i, i + 17));
       }
 
       pagesData.forEach(function(pageItems, pIdx) {
@@ -2029,28 +2395,66 @@
         const tableBody = [];
 
         pageItems.forEach(function(item, rIdx) {
-          const nFaktur = Number(item.nilaiFaktur) ? Number(item.nilaiFaktur) : 0;
-          const nTerbayar = Number(item.terbayar) ? Number(item.terbayar) : 0;
-          const nSisa = Number(item.sisaPiutang) ? Number(item.sisaPiutang) : 0;
-
-          totalNilai += nFaktur;
-          totalTerbayar += nTerbayar;
-          totalTerhutang += nSisa;
+          totalNilai += getNumericContribution(item, 'nilaiFaktur');
+          totalTerbayar += getNumericContribution(item, 'terbayar');
+          totalTerhutang += getNumericContribution(item, 'sisaPiutang');
 
           const nomorKanvas = pIdx * 17 + rIdx + 1;
 
-          tableBody.push([
-            nomorKanvas,
-            item.isRowEmpty ? '' : safeStr(item.noPelanggan),
-            item.isRowEmpty ? '' : safeStr(item.namaPelanggan),
-            item.isRowEmpty ? '' : safeStr(item.umur),
-            item.isRowEmpty ? '' : safeStr(item.noFaktur),
-            item.isRowEmpty ? '' : safeStr(item.tglFaktur),
-            item.isRowEmpty ? '' : (nFaktur > 0 ? formatRupiah(nFaktur) : ''),
-            item.isRowEmpty ? '' : (nTerbayar > 0 ? formatRupiah(nTerbayar) : ''),
-            item.isRowEmpty ? '' : (nSisa > 0 ? formatRupiah(nSisa) : ''),
-            '', '', '', '', '', ''
-          ]);
+          if (item.isRowEmpty) {
+            if (item.isMergedNilai) {
+              tableBody.push([
+                nomorKanvas,
+                safeStr(item.noPelanggan),
+                safeStr(item.namaPelanggan),
+                safeStr(item.umur),
+                safeStr(item.noFaktur),
+                safeStr(item.tglFaktur),
+                { content: safeStr(item.mergedNilaiText), colSpan: 3, styles: { halign: 'center', valign: 'middle' } },
+                safeStr(item.bgBank),
+                safeStr(item.noBgRek),
+                safeStr(item.tglBayar),
+                safeStr(item.nilaiTfBg),
+                safeStr(item.nilaiTunai),
+                safeStr(item.ket)
+              ]);
+            } else {
+              tableBody.push([
+                nomorKanvas,
+                safeStr(item.noPelanggan),
+                safeStr(item.namaPelanggan),
+                safeStr(item.umur),
+                safeStr(item.noFaktur),
+                safeStr(item.tglFaktur),
+                formatManualAmountDisplay(item.nilaiFaktur),
+                formatManualAmountDisplay(item.terbayar),
+                formatManualAmountDisplay(item.sisaPiutang),
+                safeStr(item.bgBank),
+                safeStr(item.noBgRek),
+                safeStr(item.tglBayar),
+                safeStr(item.nilaiTfBg),
+                safeStr(item.nilaiTunai),
+                safeStr(item.ket)
+              ]);
+            }
+          } else {
+            const nFaktur = Number(item.nilaiFaktur) ? Number(item.nilaiFaktur) : 0;
+            const nTerbayar = Number(item.terbayar) ? Number(item.terbayar) : 0;
+            const nSisa = Number(item.sisaPiutang) ? Number(item.sisaPiutang) : 0;
+
+            tableBody.push([
+              nomorKanvas,
+              safeStr(item.noPelanggan),
+              safeStr(item.namaPelanggan),
+              safeStr(item.umur),
+              safeStr(item.noFaktur),
+              safeStr(item.tglFaktur),
+              nFaktur > 0 ? formatRupiah(nFaktur) : '',
+              nTerbayar > 0 ? formatRupiah(nTerbayar) : '',
+              nSisa > 0 ? formatRupiah(nSisa) : '',
+              '', '', '', '', '', ''
+            ]);
+          }
         });
 
         const tableFoot = [

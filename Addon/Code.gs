@@ -276,6 +276,30 @@ function getPiutangData() {
   }
 }
 
+function parseServerManualValue(val) {
+  var str = cleanText(val);
+  if (!str) return '';
+  var cleaned = str.replace(/^rp\s*/i, '').replace(/\s+/g, '');
+  if (!cleaned) return '';
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+    var n1 = Number(cleaned.replace(/\./g, '').replace(',', '.'));
+    if (!isNaN(n1)) return n1;
+  }
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) {
+    var n2 = Number(cleaned.replace(/,/g, ''));
+    if (!isNaN(n2)) return n2;
+  }
+  if (/^-?\d+(,\d+)?$/.test(cleaned)) {
+    var n3 = Number(cleaned.replace(',', '.'));
+    if (!isNaN(n3)) return n3;
+  }
+  if (/^-?\d+(\.\d+)?$/.test(cleaned)) {
+    var n4 = Number(cleaned);
+    if (!isNaN(n4)) return n4;
+  }
+  return str;
+}
+
 function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
   try {
     var confRes = getConfData();
@@ -324,8 +348,11 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
       return { success: false, message: 'Tidak ada baris yang valid untuk disimpan!' };
     }
 
-    var activeSortMode = (headerConfig && headerConfig.sortMode) ? headerConfig.sortMode : 'nama_az';
-    validItems = sortServerItemsByMode(validItems, activeSortMode);
+    var preserveOrder = Boolean(headerConfig && headerConfig.preserveRowOrder);
+    if (!preserveOrder) {
+      var activeSortMode = (headerConfig && headerConfig.sortMode) ? headerConfig.sortMode : 'nama_az';
+      validItems = sortServerItemsByMode(validItems, activeSortMode);
+    }
 
     var targetSS = SpreadsheetApp.openByUrl(targetUrl);
     var targetSheet = null;
@@ -369,12 +396,23 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
     var formattedTanggal = formatDateDMY(headerConfig.tanggal);
 
     var rowsToInsert = [];
+    var mergedRowOffsets = [];
     validItems.forEach(function(item, index) {
       var nomorBaris = GUNAKAN_NOMOR_KANVAS
         ? (index + 1)
         : (startNo + index);
 
       if (item.isRowEmpty) {
+        var isMerged = Boolean(item.isMergedNilai);
+        if (isMerged) {
+          mergedRowOffsets.push(index);
+        }
+        var umurRaw = cleanText(item.umur);
+        var umurCell = umurRaw === '' ? '' : (/^-?\d+$/.test(umurRaw) ? Number(umurRaw) : umurRaw);
+        var colNilai = isMerged ? '' : parseServerManualValue(item.nilaiFaktur);
+        var colTerbayar = isMerged ? '' : parseServerManualValue(item.terbayar);
+        var colTerhutang = isMerged ? '' : parseServerManualValue(item.sisaPiutang);
+
         rowsToInsert.push([
           ISI_IDENTITAS_PADA_BARIS_KOSONG ? cleanText(headerConfig.perusahaan) : '',
           ISI_IDENTITAS_PADA_BARIS_KOSONG ? cleanText(headerConfig.penagih) : '',
@@ -382,8 +420,20 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
           ISI_IDENTITAS_PADA_BARIS_KOSONG ? formattedTanggal : '',
           ISI_IDENTITAS_PADA_BARIS_KOSONG ? cleanText(headerConfig.admin) : '',
           nomorBaris,
-          '', '', '', '', '', '', '', '',
-          '', '', '', '', '', ''
+          cleanText(item.noPelanggan),
+          cleanText(item.namaPelanggan),
+          umurCell,
+          cleanText(item.noFaktur),
+          cleanText(item.tglFaktur),
+          colNilai,
+          colTerbayar,
+          colTerhutang,
+          cleanText(item.bgBank),
+          cleanText(item.noBgRek),
+          cleanText(item.tglBayar),
+          parseServerManualValue(item.nilaiTfBg),
+          parseServerManualValue(item.nilaiTunai),
+          cleanText(item.ket)
         ]);
       } else {
         rowsToInsert.push([
@@ -408,10 +458,34 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
 
     targetSheet.insertRowsAfter(insertRowIndex, rowsToInsert.length);
     var destRange = targetSheet.getRange(insertRowIndex + 1, 1, rowsToInsert.length, rowsToInsert[0].length);
+    var sourceIsMergedLN = false;
 
     if (insertRowIndex >= 3) {
       var sourceRange = targetSheet.getRange(insertRowIndex, 1, 1, rowsToInsert[0].length);
       sourceRange.copyTo(destRange, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      sourceIsMergedLN = targetSheet.getRange(insertRowIndex, 12, 1, 3).isPartOfMerge();
+    }
+
+    var nilaiColsRange = targetSheet.getRange(insertRowIndex + 1, 12, rowsToInsert.length, 3);
+    nilaiColsRange.breakApart();
+
+    if (sourceIsMergedLN) {
+      var formatDonorRow = -1;
+      var scanStart = insertRowIndex - 1;
+      var scanEnd = Math.max(4, insertRowIndex - 15);
+      for (var sr = scanStart; sr >= scanEnd; sr--) {
+        if (!targetSheet.getRange(sr, 12, 1, 3).isPartOfMerge()) {
+          formatDonorRow = sr;
+          break;
+        }
+      }
+      if (formatDonorRow !== -1) {
+        var donorRange = targetSheet.getRange(formatDonorRow, 12, 1, 3);
+        donorRange.copyTo(nilaiColsRange, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      } else {
+        nilaiColsRange.setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID);
+        nilaiColsRange.setHorizontalAlignment('right');
+      }
     }
 
     var HAPUS_VALIDASI_BARIS_BARU = true;
@@ -430,6 +504,20 @@ function simpanKeSpreadsheetTarget(headerConfig, itemsData) {
     }
 
     destRange.setValues(rowsToInsert);
+
+    for (var m = 0; m < mergedRowOffsets.length; m++) {
+      var offsetIdx = mergedRowOffsets[m];
+      var mergeTargetRow = insertRowIndex + 1 + offsetIdx;
+      var mergeText = cleanText(validItems[offsetIdx].mergedNilaiText);
+      var mergeRange = targetSheet.getRange(mergeTargetRow, 12, 1, 3);
+      mergeRange.merge();
+      mergeRange.setNumberFormat('@');
+      targetSheet.getRange(mergeTargetRow, 12).setValue(mergeText);
+      mergeRange.setHorizontalAlignment('center');
+      mergeRange.setVerticalAlignment('middle');
+      mergeRange.setWrap(true);
+    }
+
     SpreadsheetApp.flush();
 
     var destinationInfo = targetLabel
