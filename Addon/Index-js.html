@@ -10,6 +10,8 @@
   let isEmptyRowMergeEnabled = false;
   let currentActiveItems = [];
   let smartFillRules = [];
+  const SMARTFILL_WEEK_OPTIONS = ['Minggu 1', 'Minggu 2', 'Minggu 3', 'Minggu 4'];
+  let smartFillForcedWeeks = new Set();
   let saveTargetList = [];
   let isConfLoaded = false;
   let isPiutangLoaded = false;
@@ -153,6 +155,7 @@
     thHeight: 22,
     tdFontSize: 9.0,
     tdRowHeight: 20,
+    rowsPerPage: 17,
     colWidths: [2.2, 5.1, 15.4, 3.1, 6.0, 6.6, 7.2, 7.2, 7.2, 5.1, 5.1, 3.1, 7.6, 7.6, 6.2],
     totalFontSize: 9.0,
     totalRowHeight: 20,
@@ -202,6 +205,11 @@
         updateCustomSelectFocusVisual(instance);
       }
     });
+
+    const sfWrap = document.getElementById('smartFillWeekDropdown');
+    if (sfWrap && sfWrap !== exceptWrap && sfWrap.classList.contains('is-open')) {
+      closeSmartFillWeekMenu();
+    }
   }
 
   function bindCustomSelectGlobalEvents() {
@@ -768,7 +776,8 @@
   function updatePageFooterTotals(pageIdx) {
     const pageDiv = document.querySelector('#pdfPrintArea .pdf-page[data-page-idx="' + pageIdx + '"]');
     if (!pageDiv) return;
-    const pageItems = currentActiveItems.slice(pageIdx * 17, pageIdx * 17 + 17);
+    const rowsPerPage = getRowsPerPage();
+    const pageItems = currentActiveItems.slice(pageIdx * rowsPerPage, pageIdx * rowsPerPage + rowsPerPage);
     let totalNilai = 0;
     let totalTerbayar = 0;
     let totalTerhutang = 0;
@@ -939,6 +948,18 @@
     if (tableTitle) tableTitle.textContent = info.tableTitle;
   }
 
+  function getRowsPerPage() {
+    const raw = parseInt(advanceConfig.rowsPerPage, 10);
+    return (!isNaN(raw) && raw >= 1) ? raw : DEFAULT_ADVANCE_CONFIG.rowsPerPage;
+  }
+
+  function syncPreviewTitle() {
+    const titleEl = document.getElementById('previewSectionTitle');
+    if (titleEl) {
+      titleEl.textContent = 'Pratinjau Lembar LHT (Maksimal ' + getRowsPerPage() + ' Baris Per Halaman)';
+    }
+  }
+
   function recalculateItemsUmur() {
     const useDynamicDate = Boolean(advanceConfig.dynamicAgeByDate);
     const selectedDateStr = document.getElementById('confTanggal') ? document.getElementById('confTanggal').value : '';
@@ -1057,6 +1078,7 @@
       todayInput.value = yyyy + '-' + mm + '-' + dd;
     }
     initAllCustomSelects();
+    syncSmartFillWeekUI();
     loadAdvanceFromStorage();
     buildAdvanceInputsUI();
     syncAdvanceConfigToUI();
@@ -1155,6 +1177,7 @@
     if (!SORT_MODE_LABELS[result.sortMode]) {
       result.sortMode = defaults.sortMode;
     }
+    result.rowsPerPage = Math.max(1, Math.floor(safeNum(result.rowsPerPage, defaults.rowsPerPage)));
     return result;
   }
 
@@ -1236,6 +1259,11 @@
     document.getElementById('adv_tdFontSize').value = advanceConfig.tdFontSize;
     document.getElementById('adv_tdRowHeight').value = advanceConfig.tdRowHeight;
 
+    const rowsPerPageEl = document.getElementById('adv_rowsPerPage');
+    if (rowsPerPageEl) {
+      rowsPerPageEl.value = getRowsPerPage();
+    }
+
     advanceConfig.colWidths.forEach(function(val, idx) {
       const el = document.getElementById('adv_dataCol_' + idx);
       if (el) el.value = val;
@@ -1251,6 +1279,7 @@
     syncCustomSelect('adv_dynamicAgeByDate');
     syncCustomSelect('adv_sortMode');
     syncSortModeBadges();
+    syncPreviewTitle();
   }
 
   function onPaperOrBoldChange(changedSource) {
@@ -1304,6 +1333,7 @@
   function saveAdvanceFromUI() {
     const prevDynamicAge = Boolean(advanceConfig.dynamicAgeByDate);
     const prevSortMode = safeStr(advanceConfig.sortMode);
+    const prevRowsPerPage = getRowsPerPage();
 
     advanceConfig.paperSize = document.getElementById('confPaperSize').value;
     syncMasterFlagsFromSections(advanceConfig);
@@ -1332,6 +1362,13 @@
     advanceConfig.tdFontSize = safeNum(document.getElementById('adv_tdFontSize').value, DEFAULT_ADVANCE_CONFIG.tdFontSize);
     advanceConfig.tdRowHeight = safeNum(document.getElementById('adv_tdRowHeight').value, DEFAULT_ADVANCE_CONFIG.tdRowHeight);
 
+    const rowsPerPageEl = document.getElementById('adv_rowsPerPage');
+    const rawRowsPerPage = rowsPerPageEl ? parseInt(rowsPerPageEl.value, 10) : DEFAULT_ADVANCE_CONFIG.rowsPerPage;
+    advanceConfig.rowsPerPage = (!isNaN(rawRowsPerPage) && rawRowsPerPage >= 1) ? rawRowsPerPage : DEFAULT_ADVANCE_CONFIG.rowsPerPage;
+    if (rowsPerPageEl) {
+      rowsPerPageEl.value = advanceConfig.rowsPerPage;
+    }
+
     advanceConfig.colWidths = DATA_COL_LABELS.map(function(_, idx) {
       return safeNum(document.getElementById('adv_dataCol_' + idx).value, DEFAULT_ADVANCE_CONFIG.colWidths[idx]);
     });
@@ -1343,6 +1380,7 @@
 
     persistAdvanceConfig();
     recalculateItemsUmur();
+    syncPreviewTitle();
 
     if (prevDynamicAge !== advanceConfig.dynamicAgeByDate || prevSortMode !== advanceConfig.sortMode) {
       renderPiutangTable();
@@ -1367,6 +1405,14 @@
       }
     } else {
       updatePreviewOnly();
+    }
+
+    if (prevRowsPerPage !== advanceConfig.rowsPerPage) {
+      showNotification(
+        'Batas baris data per halaman diubah menjadi ' + advanceConfig.rowsPerPage + ' baris.',
+        'info',
+        'Batas Baris Diperbarui'
+      );
     }
   }
 
@@ -1607,6 +1653,158 @@
     return clean;
   }
 
+  function getOrderedForcedWeeks() {
+    return SMARTFILL_WEEK_OPTIONS.filter(function(w) {
+      return smartFillForcedWeeks.has(w);
+    });
+  }
+
+  function getSmartFillWeekLabel(selectedWeeks) {
+    if (!selectedWeeks || selectedWeeks.length === 0) {
+      return 'Otomatis dari Tanggal';
+    }
+    if (selectedWeeks.length === SMARTFILL_WEEK_OPTIONS.length) {
+      return 'Paksa Semua Minggu';
+    }
+    if (selectedWeeks.length === 1) {
+      return 'Paksa ' + selectedWeeks[0];
+    }
+    const shortNums = selectedWeeks.map(function(w) {
+      return w.replace(/^Minggu\s+/i, '');
+    });
+    return 'Paksa Minggu ' + shortNums.join(', ');
+  }
+
+  function getSmartFillBadgeWeekText(selectedWeeks, autoMinggu) {
+    if (!selectedWeeks || selectedWeeks.length === 0) {
+      return autoMinggu;
+    }
+    if (selectedWeeks.length === SMARTFILL_WEEK_OPTIONS.length) {
+      return 'Semua Minggu (1–4)';
+    }
+    if (selectedWeeks.length === 1) {
+      return selectedWeeks[0];
+    }
+    const shortNums = selectedWeeks.map(function(w) {
+      return w.replace(/^Minggu\s+/i, '');
+    });
+    return 'Minggu ' + shortNums.join(', ');
+  }
+
+  function syncSmartFillWeekUI() {
+    const selectedWeeks = getOrderedForcedWeeks();
+    const isAuto = selectedWeeks.length === 0;
+    const isAll = selectedWeeks.length === SMARTFILL_WEEK_OPTIONS.length;
+    const isPartial = !isAuto && !isAll;
+
+    const labelEl = document.getElementById('smartFillWeekLabel');
+    const triggerEl = document.getElementById('smartFillWeekTrigger');
+    const labelText = getSmartFillWeekLabel(selectedWeeks);
+    if (labelEl) labelEl.textContent = labelText;
+    if (triggerEl) triggerEl.title = labelText;
+
+    const optAuto = document.getElementById('sfWeekOptAuto');
+    if (optAuto) {
+      optAuto.classList.toggle('is-selected', isAuto);
+      optAuto.setAttribute('aria-selected', isAuto ? 'true' : 'false');
+    }
+
+    const optAll = document.getElementById('sfWeekOptAll');
+    if (optAll) {
+      optAll.classList.toggle('is-selected', isAll);
+      optAll.classList.toggle('is-partial', isPartial);
+      optAll.setAttribute('aria-selected', isAll ? 'true' : 'false');
+    }
+
+    const weekBtns = document.querySelectorAll('#smartFillWeekMenu .sfweek-option[data-week]');
+    weekBtns.forEach(function(btn) {
+      const w = btn.getAttribute('data-week');
+      const checked = smartFillForcedWeeks.has(w);
+      btn.classList.toggle('is-selected', checked);
+      btn.setAttribute('aria-selected', checked ? 'true' : 'false');
+    });
+  }
+
+  function closeSmartFillWeekMenu() {
+    const wrap = document.getElementById('smartFillWeekDropdown');
+    const trigger = document.getElementById('smartFillWeekTrigger');
+    if (!wrap) return;
+    wrap.classList.remove('is-open', 'is-dropup', 'is-align-right');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  function positionSmartFillWeekMenu() {
+    const wrap = document.getElementById('smartFillWeekDropdown');
+    const trigger = document.getElementById('smartFillWeekTrigger');
+    const menu = document.getElementById('smartFillWeekMenu');
+    if (!wrap || !trigger || !menu) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const estimatedHeight = 250;
+
+    if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+      wrap.classList.add('is-dropup');
+    } else {
+      wrap.classList.remove('is-dropup');
+    }
+
+    const menuWidth = Math.max(rect.width, menu.offsetWidth || 225);
+    if (rect.left + menuWidth > window.innerWidth - 12 && rect.right - menuWidth >= 12) {
+      wrap.classList.add('is-align-right');
+    } else {
+      wrap.classList.remove('is-align-right');
+    }
+  }
+
+  function toggleSmartFillWeekMenu(event) {
+    if (event) event.stopPropagation();
+    const wrap = document.getElementById('smartFillWeekDropdown');
+    const trigger = document.getElementById('smartFillWeekTrigger');
+    if (!wrap) return;
+
+    if (wrap.classList.contains('is-open')) {
+      closeSmartFillWeekMenu();
+    } else {
+      closeAllCustomSelects(wrap);
+      positionSmartFillWeekMenu();
+      wrap.classList.add('is-open');
+      if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  function selectSmartFillAuto() {
+    if (smartFillForcedWeeks.size === 0) {
+      closeSmartFillWeekMenu();
+      return;
+    }
+    smartFillForcedWeeks.clear();
+    syncSmartFillWeekUI();
+    closeSmartFillWeekMenu();
+    onSalesOrDateChange();
+  }
+
+  function toggleSmartFillAllWeeks() {
+    if (smartFillForcedWeeks.size === SMARTFILL_WEEK_OPTIONS.length) {
+      smartFillForcedWeeks.clear();
+    } else {
+      smartFillForcedWeeks = new Set(SMARTFILL_WEEK_OPTIONS);
+    }
+    syncSmartFillWeekUI();
+    onSalesOrDateChange();
+  }
+
+  function toggleSmartFillWeek(weekName) {
+    if (smartFillForcedWeeks.has(weekName)) {
+      smartFillForcedWeeks.delete(weekName);
+    } else {
+      smartFillForcedWeeks.add(weekName);
+    }
+    syncSmartFillWeekUI();
+    onSalesOrDateChange();
+  }
+
   function applySmartFill(showAlertIfEmpty) {
     resetEmptyRows();
     resetUncheckedInvoicesMemory();
@@ -1614,16 +1812,18 @@
 
     const penagih = safeStr(document.getElementById('confPenagih').value).trim();
     const tanggalVal = document.getElementById('confTanggal').value;
-    const weekMode = document.getElementById('smartFillWeekMode').value;
     const badgeText = document.getElementById('smartFillBadgeText');
 
     const calc = getMingguAndHariFromDate(tanggalVal);
-    const targetMinggu = (weekMode === 'auto') ? calc.minggu : weekMode;
+    const selectedWeeks = getOrderedForcedWeeks();
+    const targetWeeks = selectedWeeks.length > 0 ? selectedWeeks : [calc.minggu];
+    const targetWeekSet = new Set(targetWeeks.map(function(w) { return w.toLowerCase(); }));
+    const targetMingguLabel = getSmartFillBadgeWeekText(selectedWeeks, calc.minggu);
     const targetHari = calc.hari;
 
     if (!smartFillRules || smartFillRules.length === 0) {
       if (badgeText) {
-        badgeText.innerHTML = 'SmartFill: Jadwal di sheet conf kosong (' + escapeHtml(targetMinggu) + ' - ' + escapeHtml(targetHari) + ')';
+        badgeText.innerHTML = 'SmartFill: Jadwal di sheet conf kosong (' + escapeHtml(targetMingguLabel) + ' - ' + escapeHtml(targetHari) + ')';
       }
       renderCustomerDropdown();
       renderPiutangTable();
@@ -1633,7 +1833,7 @@
     const matchedCodes = new Set();
     smartFillRules.forEach(function(rule) {
       const isSameSales = safeStr(rule.penagih).toLowerCase() === penagih.toLowerCase();
-      const isSameMinggu = safeStr(rule.minggu).toLowerCase() === targetMinggu.toLowerCase();
+      const isSameMinggu = targetWeekSet.has(safeStr(rule.minggu).trim().toLowerCase());
       const isSameHari = normalizeHariClient(rule.hari) === normalizeHariClient(targetHari);
 
       if (isSameSales && isSameMinggu && isSameHari) {
@@ -1655,17 +1855,17 @@
         }
       });
       if (badgeText) {
-        badgeText.innerHTML = 'SmartFill Aktif: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMinggu) + ', ' + escapeHtml(targetHari) + '</b> (' + matchedCustomerCount + ' Pelanggan tercentang)';
+        badgeText.innerHTML = 'SmartFill Aktif: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMingguLabel) + ', ' + escapeHtml(targetHari) + '</b> (' + matchedCustomerCount + ' Pelanggan tercentang)';
       }
       if (showAlertIfEmpty) {
-        showNotification('Jadwal SmartFill diterapkan: ' + matchedCustomerCount + ' pelanggan terpilih untuk ' + penagih + ' (' + targetMinggu + ', ' + targetHari + ').', 'info', 'SmartFill Aktif');
+        showNotification('Jadwal SmartFill diterapkan: ' + matchedCustomerCount + ' pelanggan terpilih untuk ' + penagih + ' (' + targetMingguLabel + ', ' + targetHari + ').', 'info', 'SmartFill Aktif');
       }
     } else {
       if (badgeText) {
-        badgeText.innerHTML = 'SmartFill: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMinggu) + ', ' + escapeHtml(targetHari) + '</b> (Tidak ada rute terjadwal)';
+        badgeText.innerHTML = 'SmartFill: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMingguLabel) + ', ' + escapeHtml(targetHari) + '</b> (Tidak ada rute terjadwal)';
       }
       if (showAlertIfEmpty) {
-        showNotification('Tidak ditemukan jadwal SmartFill untuk Sales "' + penagih + '" pada ' + targetMinggu + ' hari ' + targetHari + '.', 'warning', 'Rute Tidak Ditemukan');
+        showNotification('Tidak ditemukan jadwal SmartFill untuk Sales "' + penagih + '" pada ' + targetMingguLabel + ' hari ' + targetHari + '.', 'warning', 'Rute Tidak Ditemukan');
       }
     }
 
@@ -1956,10 +2156,11 @@
 
     const orderedCanvasItems = items;
     const showEmptyToolbar = (isEmptyRowEditEnabled || isEmptyRowMergeEnabled) && customEmptyRows.length > 0;
+    const rowsPerPage = getRowsPerPage();
 
     const pagesData = [];
-    for (let i = 0; i < orderedCanvasItems.length; i += 17) {
-      pagesData.push(orderedCanvasItems.slice(i, i + 17));
+    for (let i = 0; i < orderedCanvasItems.length; i += rowsPerPage) {
+      pagesData.push(orderedCanvasItems.slice(i, i + rowsPerPage));
     }
 
     const depoVal = safeStr(document.getElementById('confDepo').value);
@@ -2003,7 +2204,7 @@
         totalTerbayar += getNumericContribution(item, 'terbayar');
         totalTerhutang += getNumericContribution(item, 'sisaPiutang');
 
-        const globalIdx = pIdx * 17 + rIdx;
+        const globalIdx = pIdx * rowsPerPage + rIdx;
         const nomorKanvas = globalIdx + 1;
         item.noUrutKanvas = nomorKanvas;
         const noUrut = String(nomorKanvas);
@@ -2356,10 +2557,11 @@
       const fileName = 'LHT_' + depo + '_' + cleanPenagih + '_' + tanggalFormatted.replace(/\//g, '-') + '.pdf';
 
       const orderedPdfItems = currentActiveItems;
+      const rowsPerPage = getRowsPerPage();
 
       const pagesData = [];
-      for (let i = 0; i < orderedPdfItems.length; i += 17) {
-        pagesData.push(orderedPdfItems.slice(i, i + 17));
+      for (let i = 0; i < orderedPdfItems.length; i += rowsPerPage) {
+        pagesData.push(orderedPdfItems.slice(i, i + rowsPerPage));
       }
 
       pagesData.forEach(function(pageItems, pIdx) {
@@ -2399,7 +2601,7 @@
           totalTerbayar += getNumericContribution(item, 'terbayar');
           totalTerhutang += getNumericContribution(item, 'sisaPiutang');
 
-          const nomorKanvas = pIdx * 17 + rIdx + 1;
+          const nomorKanvas = pIdx * rowsPerPage + rIdx + 1;
 
           if (item.isRowEmpty) {
             if (item.isMergedNilai) {

@@ -690,4 +690,74 @@
       color: #ffffff;
     }
   }
+
+  .sfweek-wrap {
+    min-width: 175px;
+    max-width: 240px;
+  }
+
+  .sfweek-menu {
+    min-width: 225px;
+  }
+
+  .sfweek-divider {
+    height: 1px;
+    background-color: #e2e8f0;
+    margin: 4px 6px;
+  }
+
+  .sfweek-option {
+    justify-content: flex-start;
+  }
+
+  .sfweek-check {
+    width: 15px;
+    height: 15px;
+    border-radius: 0.25rem;
+    border: 1.5px solid #cbd5e1;
+    background-color: #ffffff;
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+  }
+
+  .sfweek-icon-check,
+  .sfweek-icon-minus {
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sfweek-option.is-selected .sfweek-check {
+    background-color: #1e40af;
+    border-color: #1e40af;
+  }
+
+  body.theme-sbb .sfweek-option.is-selected .sfweek-check {
+    background-color: #991b1b;
+    border-color: #991b1b;
+  }
+
+  .sfweek-option.is-selected .sfweek-icon-check {
+    display: inline-flex;
+  }
+
+  .sfweek-option.is-partial .sfweek-check {
+    background-color: #dbeafe;
+    border-color: #2563eb;
+    color: #1e40af;
+  }
+
+  body.theme-sbb .sfweek-option.is-partial .sfweek-check {
+    background-color: #fee2e2;
+    border-color: #dc2626;
+    color: #991b1b;
+  }
+
+  .sfweek-option.is-partial .sfweek-icon-minus {
+    display: inline-flex;
+  }
 </style>
