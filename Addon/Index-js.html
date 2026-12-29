@@ -2,6 +2,8 @@
   let rawPiutangData = [];
   let customerList = [];
   let selectedCustomerKeys = new Set();
+  let sellerList = [];
+  let selectedSellerKeys = new Set();
   let renderedFilteredItems = [];
   let uncheckedInvoiceKeys = new Set();
   let customEmptyRows = [];
@@ -12,10 +14,25 @@
   let smartFillRules = [];
   const SMARTFILL_WEEK_OPTIONS = ['Minggu 1', 'Minggu 2', 'Minggu 3', 'Minggu 4'];
   let smartFillForcedWeeks = new Set();
+  let smartFillDayOptions = [];
+  let smartFillForcedDays = new Set();
   let saveTargetList = [];
   let isConfLoaded = false;
   let isPiutangLoaded = false;
   let rowPointerDownPos = { x: 0, y: 0 };
+
+  const EMPTY_SELLER_KEY = '__EMPTY_SELLER__';
+  const EMPTY_SELLER_LABEL = '(Tanpa Penjual)';
+
+  const DAY_SORT_ORDER = {
+    'senin': 1,
+    'selasa': 2,
+    'rabu': 3,
+    'kamis': 4,
+    'jumat': 5,
+    'sabtu': 6,
+    'minggu': 7
+  };
 
   const STORAGE_KEY_ADVANCE = 'LHT_ADVANCE_SETTINGS_V1';
   const customSelectRegistry = new Map();
@@ -196,6 +213,25 @@
     document.body.classList.toggle('theme-sbb', isSbb);
   }
 
+  function positionFloatingMenu(wrap, trigger, menu, estimatedHeight, fallbackMinWidth) {
+    if (!wrap || !trigger || !menu) return;
+
+    wrap.classList.remove('is-dropup', 'is-align-right');
+
+    const rect = trigger.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+
+    if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+      wrap.classList.add('is-dropup');
+    }
+
+    const menuWidth = Math.max(rect.width, menu.offsetWidth || fallbackMinWidth);
+    if (rect.left + menuWidth > window.innerWidth - 12 && rect.right - menuWidth >= 12) {
+      wrap.classList.add('is-align-right');
+    }
+  }
+
   function closeAllCustomSelects(exceptWrap) {
     customSelectRegistry.forEach(function(instance) {
       if (instance.wrap !== exceptWrap && instance.wrap.classList.contains('is-open')) {
@@ -206,9 +242,19 @@
       }
     });
 
-    const sfWrap = document.getElementById('smartFillWeekDropdown');
-    if (sfWrap && sfWrap !== exceptWrap && sfWrap.classList.contains('is-open')) {
+    const sfWeekWrap = document.getElementById('smartFillWeekDropdown');
+    if (sfWeekWrap && sfWeekWrap !== exceptWrap && sfWeekWrap.classList.contains('is-open')) {
       closeSmartFillWeekMenu();
+    }
+
+    const sfDayWrap = document.getElementById('smartFillDayDropdown');
+    if (sfDayWrap && sfDayWrap !== exceptWrap && sfDayWrap.classList.contains('is-open')) {
+      closeSmartFillDayMenu();
+    }
+
+    const sellerWrap = document.getElementById('sellerFilterDropdown');
+    if (sellerWrap && sellerWrap !== exceptWrap && sellerWrap.classList.contains('is-open')) {
+      closeSellerFilterMenu();
     }
   }
 
@@ -246,23 +292,8 @@
   }
 
   function positionCustomSelectMenu(instance) {
-    const rect = instance.trigger.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
     const estimatedHeight = Math.min(260, Math.max(80, instance.select.options.length * 36 + 12));
-
-    if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
-      instance.wrap.classList.add('is-dropup');
-    } else {
-      instance.wrap.classList.remove('is-dropup');
-    }
-
-    const menuWidth = Math.max(rect.width, instance.menu.offsetWidth || rect.width);
-    if (rect.left + menuWidth > window.innerWidth - 12 && rect.right - menuWidth >= 12) {
-      instance.wrap.classList.add('is-align-right');
-    } else {
-      instance.wrap.classList.remove('is-align-right');
-    }
+    positionFloatingMenu(instance.wrap, instance.trigger, instance.menu, estimatedHeight, 160);
   }
 
   function openCustomSelect(instance) {
@@ -456,6 +487,7 @@
   }
 
   function initAllCustomSelects() {
+    bindCustomSelectGlobalEvents();
     const selects = document.querySelectorAll('select.cselect-native');
     selects.forEach(function(selectEl) {
       initCustomSelect(selectEl);
@@ -560,6 +592,22 @@
 
   function getCustomerKey(no, nama) {
     return safeStr(no).trim() + ' - ' + safeStr(nama).trim();
+  }
+
+  function getSellerKey(val) {
+    const clean = safeStr(val).trim();
+    if (!clean) return EMPTY_SELLER_KEY;
+    return clean.toLowerCase();
+  }
+
+  function getSellerDisplayName(val) {
+    const clean = safeStr(val).trim();
+    return clean ? clean : EMPTY_SELLER_LABEL;
+  }
+
+  function isAllSellersSelected() {
+    if (sellerList.length === 0) return true;
+    return selectedSellerKeys.size === sellerList.length;
   }
 
   function getInvoiceUniqueKey(item) {
@@ -1079,6 +1127,8 @@
     }
     initAllCustomSelects();
     syncSmartFillWeekUI();
+    syncSmartFillDayUI();
+    syncSellerFilterUI();
     loadAdvanceFromStorage();
     buildAdvanceInputsUI();
     syncAdvanceConfigToUI();
@@ -1534,6 +1584,7 @@
         populateSaveTargets(res.saveTargets);
 
         smartFillRules = Array.isArray(res.smartFillRules) ? res.smartFillRules : [];
+        buildSmartFillDayOptions();
         isConfLoaded = true;
         checkInitialSmartFill();
       })
@@ -1576,23 +1627,81 @@
         }
 
         const custMap = new Map();
+        const sellerMap = new Map();
+
         rawPiutangData.forEach(function(item) {
-          const key = getCustomerKey(item.noPelanggan, item.namaPelanggan);
-          if (!custMap.has(key)) {
-            custMap.set(key, {
-              no: safeStr(item.noPelanggan).trim(),
-              nama: safeStr(item.namaPelanggan).trim(),
-              key: key
+          const sellerKey = getSellerKey(item.namaPenjual);
+          const sellerLabel = getSellerDisplayName(item.namaPenjual);
+          const custKey = getCustomerKey(item.noPelanggan, item.namaPelanggan);
+
+          if (!sellerMap.has(sellerKey)) {
+            sellerMap.set(sellerKey, {
+              key: sellerKey,
+              label: sellerLabel,
+              invoiceCount: 0,
+              customerKeySet: new Set()
             });
           }
+          const sEntry = sellerMap.get(sellerKey);
+          sEntry.invoiceCount++;
+          sEntry.customerKeySet.add(custKey);
+
+          if (!custMap.has(custKey)) {
+            custMap.set(custKey, {
+              no: safeStr(item.noPelanggan).trim(),
+              nama: safeStr(item.namaPelanggan).trim(),
+              key: custKey,
+              sellerMap: new Map()
+            });
+          }
+          const cEntry = custMap.get(custKey);
+          if (!cEntry.sellerMap.has(sellerKey)) {
+            cEntry.sellerMap.set(sellerKey, {
+              key: sellerKey,
+              label: sellerLabel,
+              invoiceCount: 0
+            });
+          }
+          cEntry.sellerMap.get(sellerKey).invoiceCount++;
         });
-        customerList = Array.from(custMap.values()).sort(function(a, b) {
+
+        sellerList = Array.from(sellerMap.values()).map(function(s) {
+          return {
+            key: s.key,
+            label: s.label,
+            invoiceCount: s.invoiceCount,
+            customerCount: s.customerKeySet.size
+          };
+        }).sort(function(a, b) {
+          if (a.key === EMPTY_SELLER_KEY && b.key !== EMPTY_SELLER_KEY) return 1;
+          if (a.key !== EMPTY_SELLER_KEY && b.key === EMPTY_SELLER_KEY) return -1;
+          return a.label.toLowerCase().localeCompare(b.label.toLowerCase());
+        });
+
+        customerList = Array.from(custMap.values()).map(function(c) {
+          const sellers = Array.from(c.sellerMap.values()).sort(function(a, b) {
+            if (a.key === EMPTY_SELLER_KEY && b.key !== EMPTY_SELLER_KEY) return 1;
+            if (a.key !== EMPTY_SELLER_KEY && b.key === EMPTY_SELLER_KEY) return -1;
+            return a.label.toLowerCase().localeCompare(b.label.toLowerCase());
+          });
+          return {
+            no: c.no,
+            nama: c.nama,
+            key: c.key,
+            sellers: sellers,
+            sellerKeys: sellers.map(function(s) { return s.key; })
+          };
+        }).sort(function(a, b) {
           const nameA = a.nama.toLowerCase();
           const nameB = b.nama.toLowerCase();
           if (nameA < nameB) return -1;
           if (nameA > nameB) return 1;
           return a.no.toLowerCase().localeCompare(b.no.toLowerCase());
         });
+
+        selectedSellerKeys = new Set(sellerList.map(function(s) { return s.key; }));
+        buildSellerFilterOptions();
+        syncSellerFilterUI();
 
         isPiutangLoaded = true;
         renderCustomerDropdown();
@@ -1650,6 +1759,7 @@
     if (!str) return '';
     const clean = safeStr(str).trim().toLowerCase().replace(/['’`]/g, '');
     if (clean === 'jumat') return 'jumat';
+    if (clean === 'ahad') return 'minggu';
     return clean;
   }
 
@@ -1733,42 +1843,18 @@
     if (trigger) trigger.setAttribute('aria-expanded', 'false');
   }
 
-  function positionSmartFillWeekMenu() {
-    const wrap = document.getElementById('smartFillWeekDropdown');
-    const trigger = document.getElementById('smartFillWeekTrigger');
-    const menu = document.getElementById('smartFillWeekMenu');
-    if (!wrap || !trigger || !menu) return;
-
-    const rect = trigger.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const estimatedHeight = 250;
-
-    if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
-      wrap.classList.add('is-dropup');
-    } else {
-      wrap.classList.remove('is-dropup');
-    }
-
-    const menuWidth = Math.max(rect.width, menu.offsetWidth || 225);
-    if (rect.left + menuWidth > window.innerWidth - 12 && rect.right - menuWidth >= 12) {
-      wrap.classList.add('is-align-right');
-    } else {
-      wrap.classList.remove('is-align-right');
-    }
-  }
-
   function toggleSmartFillWeekMenu(event) {
     if (event) event.stopPropagation();
     const wrap = document.getElementById('smartFillWeekDropdown');
     const trigger = document.getElementById('smartFillWeekTrigger');
+    const menu = document.getElementById('smartFillWeekMenu');
     if (!wrap) return;
 
     if (wrap.classList.contains('is-open')) {
       closeSmartFillWeekMenu();
     } else {
       closeAllCustomSelects(wrap);
-      positionSmartFillWeekMenu();
+      positionFloatingMenu(wrap, trigger, menu, 250, 225);
       wrap.classList.add('is-open');
       if (trigger) trigger.setAttribute('aria-expanded', 'true');
     }
@@ -1805,10 +1891,489 @@
     onSalesOrDateChange();
   }
 
+  function buildSmartFillDayOptions() {
+    const dayMap = new Map();
+    smartFillRules.forEach(function(rule) {
+      const rawLabel = safeStr(rule.hari).trim();
+      const norm = normalizeHariClient(rawLabel);
+      if (!norm) return;
+      if (!dayMap.has(norm)) {
+        dayMap.set(norm, {
+          norm: norm,
+          label: rawLabel
+        });
+      }
+    });
+
+    smartFillDayOptions = Array.from(dayMap.values()).sort(function(a, b) {
+      const orderA = DAY_SORT_ORDER[a.norm] || 99;
+      const orderB = DAY_SORT_ORDER[b.norm] || 99;
+      if (orderA !== orderB) return orderA - orderB;
+      return a.label.toLowerCase().localeCompare(b.label.toLowerCase());
+    });
+
+    const validNormSet = new Set(smartFillDayOptions.map(function(d) { return d.norm; }));
+    Array.from(smartFillForcedDays).forEach(function(dNorm) {
+      if (!validNormSet.has(dNorm)) {
+        smartFillForcedDays.delete(dNorm);
+      }
+    });
+
+    const container = document.getElementById('sfDayDynamicOptions');
+    const allTextEl = document.getElementById('sfDayOptAllText');
+    const optAllBtn = document.getElementById('sfDayOptAll');
+
+    if (allTextEl) {
+      allTextEl.textContent = smartFillDayOptions.length > 0
+        ? 'Paksa Semua Hari (' + smartFillDayOptions.length + ')'
+        : 'Paksa Semua Hari';
+    }
+    if (optAllBtn) {
+      optAllBtn.disabled = smartFillDayOptions.length === 0;
+      optAllBtn.classList.toggle('opacity-50', smartFillDayOptions.length === 0);
+      optAllBtn.classList.toggle('cursor-not-allowed', smartFillDayOptions.length === 0);
+    }
+
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (smartFillDayOptions.length === 0) {
+      container.innerHTML = '<div class="cselect-empty">Tidak ada daftar hari di conf</div>';
+      syncSmartFillDayUI();
+      return;
+    }
+
+    smartFillDayOptions.forEach(function(dayObj) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cselect-option sfweek-option sfday-item-opt';
+      btn.setAttribute('data-day-norm', dayObj.norm);
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', 'false');
+      btn.innerHTML =
+        '<span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>' +
+        '<span class="cselect-option-content"><span class="cselect-option-main">Paksa ' + escapeHtml(dayObj.label) + '</span></span>';
+      btn.onclick = function() {
+        toggleSmartFillDay(dayObj.norm);
+      };
+      container.appendChild(btn);
+    });
+
+    syncSmartFillDayUI();
+    refreshLucideIcons();
+  }
+
+  function getOrderedForcedDays() {
+    return smartFillDayOptions.filter(function(d) {
+      return smartFillForcedDays.has(d.norm);
+    });
+  }
+
+  function getSmartFillDayLabel(selectedDays) {
+    if (!selectedDays || selectedDays.length === 0) {
+      return 'Otomatis dari Tanggal';
+    }
+    if (smartFillDayOptions.length > 0 && selectedDays.length === smartFillDayOptions.length) {
+      return 'Paksa Semua Hari';
+    }
+    if (selectedDays.length === 1) {
+      return 'Paksa ' + selectedDays[0].label;
+    }
+    return 'Paksa ' + selectedDays.map(function(d) { return d.label; }).join(', ');
+  }
+
+  function getSmartFillBadgeDayText(selectedDays, autoHari) {
+    if (!selectedDays || selectedDays.length === 0) {
+      return autoHari;
+    }
+    const labels = selectedDays.map(function(d) { return d.label; });
+    if (smartFillDayOptions.length > 0 && selectedDays.length === smartFillDayOptions.length) {
+      return 'Semua Hari (' + labels.join(', ') + ')';
+    }
+    return labels.join(', ');
+  }
+
+  function syncSmartFillDayUI() {
+    const selectedDays = getOrderedForcedDays();
+    const totalDays = smartFillDayOptions.length;
+    const isAuto = selectedDays.length === 0;
+    const isAll = totalDays > 0 && selectedDays.length === totalDays;
+    const isPartial = !isAuto && !isAll;
+
+    const labelEl = document.getElementById('smartFillDayLabel');
+    const triggerEl = document.getElementById('smartFillDayTrigger');
+    const labelText = getSmartFillDayLabel(selectedDays);
+    if (labelEl) labelEl.textContent = labelText;
+    if (triggerEl) triggerEl.title = labelText;
+
+    const optAuto = document.getElementById('sfDayOptAuto');
+    if (optAuto) {
+      optAuto.classList.toggle('is-selected', isAuto);
+      optAuto.setAttribute('aria-selected', isAuto ? 'true' : 'false');
+    }
+
+    const optAll = document.getElementById('sfDayOptAll');
+    if (optAll) {
+      optAll.classList.toggle('is-selected', isAll);
+      optAll.classList.toggle('is-partial', isPartial);
+      optAll.setAttribute('aria-selected', isAll ? 'true' : 'false');
+    }
+
+    const dayBtns = document.querySelectorAll('#smartFillDayMenu .sfday-item-opt');
+    dayBtns.forEach(function(btn) {
+      const norm = btn.getAttribute('data-day-norm');
+      const checked = smartFillForcedDays.has(norm);
+      btn.classList.toggle('is-selected', checked);
+      btn.setAttribute('aria-selected', checked ? 'true' : 'false');
+    });
+  }
+
+  function closeSmartFillDayMenu() {
+    const wrap = document.getElementById('smartFillDayDropdown');
+    const trigger = document.getElementById('smartFillDayTrigger');
+    if (!wrap) return;
+    wrap.classList.remove('is-open', 'is-dropup', 'is-align-right');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleSmartFillDayMenu(event) {
+    if (event) event.stopPropagation();
+    const wrap = document.getElementById('smartFillDayDropdown');
+    const trigger = document.getElementById('smartFillDayTrigger');
+    const menu = document.getElementById('smartFillDayMenu');
+    if (!wrap) return;
+
+    if (wrap.classList.contains('is-open')) {
+      closeSmartFillDayMenu();
+    } else {
+      closeAllCustomSelects(wrap);
+      const estHeight = Math.min(260, Math.max(150, (smartFillDayOptions.length + 2) * 34 + 16));
+      positionFloatingMenu(wrap, trigger, menu, estHeight, 215);
+      wrap.classList.add('is-open');
+      if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  function selectSmartFillDayAuto() {
+    if (smartFillForcedDays.size === 0) {
+      closeSmartFillDayMenu();
+      return;
+    }
+    smartFillForcedDays.clear();
+    syncSmartFillDayUI();
+    closeSmartFillDayMenu();
+    onSalesOrDateChange();
+  }
+
+  function toggleSmartFillAllDays() {
+    if (smartFillDayOptions.length === 0) return;
+    if (smartFillForcedDays.size === smartFillDayOptions.length) {
+      smartFillForcedDays.clear();
+    } else {
+      smartFillForcedDays = new Set(smartFillDayOptions.map(function(d) { return d.norm; }));
+    }
+    syncSmartFillDayUI();
+    onSalesOrDateChange();
+  }
+
+  function toggleSmartFillDay(dayNorm) {
+    if (smartFillForcedDays.has(dayNorm)) {
+      smartFillForcedDays.delete(dayNorm);
+    } else {
+      smartFillForcedDays.add(dayNorm);
+    }
+    syncSmartFillDayUI();
+    onSalesOrDateChange();
+  }
+
+  function buildSellerFilterOptions() {
+    const container = document.getElementById('sellerDynamicOptions');
+    const allCountEl = document.getElementById('sellerOptAllCount');
+    const optAllBtn = document.getElementById('sellerOptAll');
+
+    if (allCountEl) {
+      allCountEl.textContent = String(sellerList.length);
+      allCountEl.title = sellerList.length + ' penjual tersedia';
+    }
+    if (optAllBtn) {
+      optAllBtn.disabled = sellerList.length === 0;
+      optAllBtn.classList.toggle('opacity-50', sellerList.length === 0);
+      optAllBtn.classList.toggle('cursor-not-allowed', sellerList.length === 0);
+    }
+
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (sellerList.length === 0) {
+      container.innerHTML = '<div class="cselect-empty">Tidak ada data penjual</div>';
+      syncSellerFilterUI();
+      return;
+    }
+
+    sellerList.forEach(function(seller) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cselect-option sfweek-option seller-item-opt';
+      btn.setAttribute('data-seller-key', seller.key);
+      btn.setAttribute('data-seller-label', seller.label.toLowerCase());
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', 'false');
+      btn.title = seller.label + ' (' + seller.invoiceCount + ' faktur • ' + seller.customerCount + ' pelanggan)';
+
+      const labelClass = seller.key === EMPTY_SELLER_KEY
+        ? 'cselect-option-main seller-opt-empty-tag'
+        : 'cselect-option-main';
+
+      btn.innerHTML =
+        '<span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>' +
+        '<span class="cselect-option-content"><span class="' + labelClass + '">' + escapeHtml(seller.label) + '</span></span>' +
+        '<span class="seller-opt-count">' + seller.invoiceCount + '</span>';
+
+      btn.onclick = function() {
+        toggleSellerOption(seller.key);
+      };
+      container.appendChild(btn);
+    });
+
+    const emptySearchEl = document.createElement('div');
+    emptySearchEl.id = 'sellerSearchEmptyMsg';
+    emptySearchEl.className = 'cselect-empty hidden';
+    emptySearchEl.textContent = 'Penjual tidak ditemukan';
+    container.appendChild(emptySearchEl);
+
+    syncSellerFilterUI();
+    filterSellerDropdownOptions();
+    refreshLucideIcons();
+  }
+
+  function syncSellerFilterUI() {
+    const total = sellerList.length;
+    const selectedCount = selectedSellerKeys.size;
+    const isAll = total > 0 && selectedCount === total;
+    const isNone = selectedCount === 0;
+    const isPartial = selectedCount > 0 && selectedCount < total;
+
+    const labelEl = document.getElementById('sellerFilterLabel');
+    const triggerEl = document.getElementById('sellerFilterTrigger');
+
+    let labelText = 'Semua Penjual';
+    let titleText = 'Semua Penjual';
+
+    if (total === 0) {
+      labelText = 'Tidak Ada Data';
+      titleText = 'Belum ada data penjual';
+    } else if (isAll) {
+      labelText = 'Semua Penjual (' + total + ')';
+      titleText = 'Menampilkan seluruh ' + total + ' penjual';
+    } else if (isNone) {
+      labelText = 'Tidak Ada Penjual';
+      titleText = 'Tidak ada penjual yang dipilih (0 dari ' + total + ')';
+    } else if (selectedCount === 1) {
+      const onlySeller = sellerList.find(function(s) { return selectedSellerKeys.has(s.key); });
+      labelText = onlySeller ? onlySeller.label : '1 Penjual';
+      titleText = 'Penjual aktif: ' + labelText;
+    } else {
+      const activeNames = sellerList
+        .filter(function(s) { return selectedSellerKeys.has(s.key); })
+        .map(function(s) { return s.label; });
+      labelText = selectedCount + ' dari ' + total + ' Penjual';
+      titleText = 'Penjual aktif: ' + activeNames.join(', ');
+    }
+
+    if (labelEl) labelEl.textContent = labelText;
+    if (triggerEl) triggerEl.title = titleText;
+
+    const optAll = document.getElementById('sellerOptAll');
+    if (optAll) {
+      optAll.classList.toggle('is-selected', isAll);
+      optAll.classList.toggle('is-partial', isPartial);
+      optAll.setAttribute('aria-selected', isAll ? 'true' : 'false');
+    }
+
+    const sellerBtns = document.querySelectorAll('#sellerDynamicOptions .seller-item-opt');
+    sellerBtns.forEach(function(btn) {
+      const key = btn.getAttribute('data-seller-key');
+      const checked = selectedSellerKeys.has(key);
+      btn.classList.toggle('is-selected', checked);
+      btn.setAttribute('aria-selected', checked ? 'true' : 'false');
+    });
+  }
+
+  function resetSellerFilterToAll() {
+    selectedSellerKeys = new Set(sellerList.map(function(s) { return s.key; }));
+    syncSellerFilterUI();
+  }
+
+  function resetSellerFilterAndRefresh() {
+    resetSellerFilterToAll();
+    renderCustomerDropdown();
+    renderPiutangTable();
+  }
+
+  function closeSellerFilterMenu() {
+    const wrap = document.getElementById('sellerFilterDropdown');
+    const trigger = document.getElementById('sellerFilterTrigger');
+    if (!wrap) return;
+    wrap.classList.remove('is-open', 'is-dropup', 'is-align-right');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+
+    const searchInput = document.getElementById('sellerSearchInput');
+    if (searchInput && searchInput.value !== '') {
+      searchInput.value = '';
+      filterSellerDropdownOptions();
+    }
+  }
+
+  function toggleSellerFilterMenu(event) {
+    if (event) event.stopPropagation();
+    const wrap = document.getElementById('sellerFilterDropdown');
+    const trigger = document.getElementById('sellerFilterTrigger');
+    const menu = document.getElementById('sellerFilterMenu');
+    if (!wrap) return;
+
+    if (wrap.classList.contains('is-open')) {
+      closeSellerFilterMenu();
+    } else {
+      closeAllCustomSelects(wrap);
+      positionFloatingMenu(wrap, trigger, menu, 310, 285);
+      wrap.classList.add('is-open');
+      if (trigger) trigger.setAttribute('aria-expanded', 'true');
+      const searchInput = document.getElementById('sellerSearchInput');
+      if (searchInput) {
+        setTimeout(function() {
+          searchInput.focus();
+        }, 30);
+      }
+    }
+  }
+
+  function filterSellerDropdownOptions() {
+    const input = document.getElementById('sellerSearchInput');
+    const q = safeStr(input ? input.value : '').trim().toLowerCase();
+    const btns = document.querySelectorAll('#sellerDynamicOptions .seller-item-opt');
+    let visibleCount = 0;
+
+    btns.forEach(function(btn) {
+      const label = safeStr(btn.getAttribute('data-seller-label'));
+      const matched = !q || label.indexOf(q) !== -1;
+      btn.style.display = matched ? 'flex' : 'none';
+      if (matched) visibleCount++;
+    });
+
+    const emptyMsg = document.getElementById('sellerSearchEmptyMsg');
+    if (emptyMsg) {
+      emptyMsg.classList.toggle('hidden', visibleCount > 0 || sellerList.length === 0);
+    }
+  }
+
+  function handleSellerSearchKeydown(event) {
+    if (!event) return;
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      const input = document.getElementById('sellerSearchInput');
+      if (input && input.value.trim() !== '') {
+        input.value = '';
+        filterSellerDropdownOptions();
+      } else {
+        closeSellerFilterMenu();
+        const trigger = document.getElementById('sellerFilterTrigger');
+        if (trigger) trigger.focus();
+      }
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+    }
+  }
+
+  function toggleAllSellers() {
+    if (sellerList.length === 0) return;
+    if (isAllSellersSelected()) {
+      selectedSellerKeys.clear();
+    } else {
+      selectedSellerKeys = new Set(sellerList.map(function(s) { return s.key; }));
+    }
+    syncSellerFilterUI();
+    renderCustomerDropdown();
+    renderPiutangTable();
+  }
+
+  function toggleSellerOption(sellerKey) {
+    if (selectedSellerKeys.has(sellerKey)) {
+      selectedSellerKeys.delete(sellerKey);
+    } else {
+      selectedSellerKeys.add(sellerKey);
+    }
+    syncSellerFilterUI();
+    renderCustomerDropdown();
+    renderPiutangTable();
+  }
+
+  function updateMultiSellerWarningBanner() {
+    const banner = document.getElementById('multiSellerWarningBanner');
+    const titleEl = document.getElementById('multiSellerWarningTitle');
+    const descEl = document.getElementById('multiSellerWarningDesc');
+    const listEl = document.getElementById('multiSellerWarningList');
+
+    if (!banner || !titleEl || !descEl || !listEl) return;
+
+    if (isAllSellersSelected() || selectedCustomerKeys.size === 0 || selectedSellerKeys.size === 0) {
+      banner.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+
+    const affected = [];
+    let totalHiddenInvoices = 0;
+
+    customerList.forEach(function(cust) {
+      if (!selectedCustomerKeys.has(cust.key) || cust.sellers.length <= 1) return;
+      const visibleSellers = cust.sellers.filter(function(s) { return selectedSellerKeys.has(s.key); });
+      const hiddenSellers = cust.sellers.filter(function(s) { return !selectedSellerKeys.has(s.key); });
+      if (visibleSellers.length > 0 && hiddenSellers.length > 0) {
+        const hiddenInvCount = hiddenSellers.reduce(function(sum, s) { return sum + s.invoiceCount; }, 0);
+        totalHiddenInvoices += hiddenInvCount;
+        affected.push({
+          cust: cust,
+          visibleSellers: visibleSellers,
+          hiddenSellers: hiddenSellers,
+          hiddenInvCount: hiddenInvCount
+        });
+      }
+    });
+
+    if (affected.length === 0) {
+      banner.classList.add('hidden');
+      listEl.innerHTML = '';
+      return;
+    }
+
+    titleEl.textContent = 'Terdeteksi ' + affected.length + ' pelanggan terpilih dengan faktur lintas penjual (' + totalHiddenInvoices + ' faktur sedang disaring).';
+    descEl.textContent = 'Sesuai filter Nama Penjual aktif, tabel faktur, pratinjau LHT, PDF, dan penyimpanan Spreadsheet hanya memuat faktur milik penjual yang dicentang. Klik "Pilih Semua Penjual" jika seluruh faktur pelanggan tersebut perlu ditagihkan.';
+
+    const maxChips = 10;
+    const chipsHtml = affected.slice(0, maxChips).map(function(entry) {
+      const shownText = entry.visibleSellers.map(function(s) { return s.label; }).join(', ');
+      const hiddenText = entry.hiddenSellers.map(function(s) { return s.label; }).join(', ');
+      return '<span class="multi-seller-chip">' +
+        '<span><strong>' + escapeHtml(entry.cust.nama) + '</strong> (' + escapeHtml(entry.cust.no) + ') — Tampil: ' + escapeHtml(shownText) + ' | Tersembunyi: ' + escapeHtml(hiddenText) + ' (' + entry.hiddenInvCount + ' faktur)</span>' +
+      '</span>';
+    });
+
+    if (affected.length > maxChips) {
+      chipsHtml.push('<span class="multi-seller-chip"><strong>+' + (affected.length - maxChips) + ' pelanggan lintas penjual lainnya</strong></span>');
+    }
+
+    listEl.innerHTML = chipsHtml.join('');
+    banner.classList.remove('hidden');
+    refreshLucideIcons();
+  }
+
   function applySmartFill(showAlertIfEmpty) {
     resetEmptyRows();
     resetUncheckedInvoicesMemory();
     recalculateItemsUmur();
+
+    const wasSellerFiltered = sellerList.length > 0 && !isAllSellersSelected();
+    resetSellerFilterToAll();
 
     const penagih = safeStr(document.getElementById('confPenagih').value).trim();
     const tanggalVal = document.getElementById('confTanggal').value;
@@ -1819,11 +2384,17 @@
     const targetWeeks = selectedWeeks.length > 0 ? selectedWeeks : [calc.minggu];
     const targetWeekSet = new Set(targetWeeks.map(function(w) { return w.toLowerCase(); }));
     const targetMingguLabel = getSmartFillBadgeWeekText(selectedWeeks, calc.minggu);
-    const targetHari = calc.hari;
+
+    const selectedDays = getOrderedForcedDays();
+    const targetDays = selectedDays.length > 0
+      ? selectedDays
+      : [{ norm: normalizeHariClient(calc.hari), label: calc.hari }];
+    const targetDayNormSet = new Set(targetDays.map(function(d) { return d.norm; }));
+    const targetHariLabel = getSmartFillBadgeDayText(selectedDays, calc.hari);
 
     if (!smartFillRules || smartFillRules.length === 0) {
       if (badgeText) {
-        badgeText.innerHTML = 'SmartFill: Jadwal di sheet conf kosong (' + escapeHtml(targetMingguLabel) + ' - ' + escapeHtml(targetHari) + ')';
+        badgeText.innerHTML = 'SmartFill: Jadwal di sheet conf kosong (' + escapeHtml(targetMingguLabel) + ' • ' + escapeHtml(targetHariLabel) + ')';
       }
       renderCustomerDropdown();
       renderPiutangTable();
@@ -1834,7 +2405,7 @@
     smartFillRules.forEach(function(rule) {
       const isSameSales = safeStr(rule.penagih).toLowerCase() === penagih.toLowerCase();
       const isSameMinggu = targetWeekSet.has(safeStr(rule.minggu).trim().toLowerCase());
-      const isSameHari = normalizeHariClient(rule.hari) === normalizeHariClient(targetHari);
+      const isSameHari = targetDayNormSet.has(normalizeHariClient(rule.hari));
 
       if (isSameSales && isSameMinggu && isSameHari) {
         const codes = Array.isArray(rule.customerCodes) ? rule.customerCodes : [];
@@ -1855,17 +2426,26 @@
         }
       });
       if (badgeText) {
-        badgeText.innerHTML = 'SmartFill Aktif: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMingguLabel) + ', ' + escapeHtml(targetHari) + '</b> (' + matchedCustomerCount + ' Pelanggan tercentang)';
+        badgeText.innerHTML = 'SmartFill Aktif: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMingguLabel) + '</b> • <b>' + escapeHtml(targetHariLabel) + '</b> (' + matchedCustomerCount + ' Pelanggan tercentang)';
       }
       if (showAlertIfEmpty) {
-        showNotification('Jadwal SmartFill diterapkan: ' + matchedCustomerCount + ' pelanggan terpilih untuk ' + penagih + ' (' + targetMingguLabel + ', ' + targetHari + ').', 'info', 'SmartFill Aktif');
+        const resetNote = wasSellerFiltered ? ' Filter penjual direset ke semua.' : '';
+        showNotification(
+          'Jadwal SmartFill diterapkan: ' + matchedCustomerCount + ' pelanggan terpilih untuk ' + penagih + ' (' + targetMingguLabel + ' • ' + targetHariLabel + ').' + resetNote,
+          'info',
+          'SmartFill Aktif'
+        );
       }
     } else {
       if (badgeText) {
-        badgeText.innerHTML = 'SmartFill: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMingguLabel) + ', ' + escapeHtml(targetHari) + '</b> (Tidak ada rute terjadwal)';
+        badgeText.innerHTML = 'SmartFill: <b>' + escapeHtml(penagih) + '</b> • <b>' + escapeHtml(targetMingguLabel) + '</b> • <b>' + escapeHtml(targetHariLabel) + '</b> (Tidak ada rute terjadwal)';
       }
       if (showAlertIfEmpty) {
-        showNotification('Tidak ditemukan jadwal SmartFill untuk Sales "' + penagih + '" pada ' + targetMingguLabel + ' hari ' + targetHari + '.', 'warning', 'Rute Tidak Ditemukan');
+        showNotification(
+          'Tidak ditemukan jadwal SmartFill untuk Sales "' + penagih + '" pada ' + targetMingguLabel + ' (' + targetHariLabel + ').',
+          'warning',
+          'Rute Tidak Ditemukan'
+        );
       }
     }
 
@@ -1873,41 +2453,124 @@
     renderPiutangTable();
   }
 
+  function doesCustomerMatchActiveFilter(cust, searchQ) {
+    const matchesSearch = !searchQ || cust.key.toLowerCase().indexOf(searchQ) !== -1;
+    const matchesSeller = cust.sellerKeys.some(function(sk) {
+      return selectedSellerKeys.has(sk);
+    });
+    return matchesSearch && matchesSeller;
+  }
+
+  function getVisibleCustomers() {
+    const searchInput = document.getElementById('custSearchInput');
+    const searchQ = safeStr(searchInput ? searchInput.value : '').trim().toLowerCase();
+    return customerList.filter(function(cust) {
+      return doesCustomerMatchActiveFilter(cust, searchQ);
+    });
+  }
+
+  function updateCustomerEmptyNotice(visibleCount) {
+    const container = document.getElementById('customerListContainer');
+    if (!container) return;
+    let emptyNotice = document.getElementById('custEmptyNotice');
+    if (!emptyNotice) {
+      emptyNotice = document.createElement('div');
+      emptyNotice.id = 'custEmptyNotice';
+      emptyNotice.className = 'cust-empty-notice';
+      container.appendChild(emptyNotice);
+    }
+
+    if (visibleCount > 0) {
+      emptyNotice.style.display = 'none';
+      return;
+    }
+
+    if (customerList.length === 0) {
+      emptyNotice.textContent = 'Belum ada data pelanggan.';
+    } else if (sellerList.length > 0 && selectedSellerKeys.size === 0) {
+      emptyNotice.textContent = 'Tidak ada penjual yang dipilih pada filter Penjual.';
+    } else {
+      emptyNotice.textContent = 'Tidak ada pelanggan yang cocok dengan filter penjual dan pencarian.';
+    }
+    emptyNotice.style.display = 'block';
+  }
+
   function renderCustomerDropdown() {
     const container = document.getElementById('customerListContainer');
+    if (!container) return;
     container.innerHTML = '';
+
     const searchInput = document.getElementById('custSearchInput');
-    const searchQ = safeStr(searchInput ? searchInput.value : '').toLowerCase();
+    const searchQ = safeStr(searchInput ? searchInput.value : '').trim().toLowerCase();
+    let visibleCount = 0;
 
     customerList.forEach(function(cust, idx) {
-      const isVisible = cust.key.toLowerCase().indexOf(searchQ) !== -1;
+      const isVisible = doesCustomerMatchActiveFilter(cust, searchQ);
+      if (isVisible) visibleCount++;
+
       const isChecked = selectedCustomerKeys.has(cust.key) ? 'checked' : '';
+      const isMultiSeller = cust.sellers.length > 1;
+      let badgeHtml = '';
+
+      if (isMultiSeller) {
+        const visibleSellers = cust.sellers.filter(function(s) { return selectedSellerKeys.has(s.key); });
+        const hiddenSellers = cust.sellers.filter(function(s) { return !selectedSellerKeys.has(s.key); });
+        const isFiltered = hiddenSellers.length > 0;
+        const badgeText = isFiltered
+          ? (visibleSellers.length + '/' + cust.sellers.length + ' Penjual')
+          : (cust.sellers.length + ' Penjual');
+        const tooltipParts = ['Tampil: ' + (visibleSellers.length > 0 ? visibleSellers.map(function(s) { return s.label; }).join(', ') : '-')];
+        if (isFiltered) {
+          tooltipParts.push('Disaring: ' + hiddenSellers.map(function(s) { return s.label; }).join(', '));
+        }
+        badgeHtml = '<span class="cust-multi-seller-badge' + (isFiltered ? ' is-filtered' : '') + '" title="' + escapeHtml(tooltipParts.join(' | ')) + '">' + escapeHtml(badgeText) + '</span>';
+      }
+
       const div = document.createElement('div');
-      div.className = 'flex items-center space-x-2 p-1.5 hover:bg-white rounded border border-transparent hover:border-gray-200 cursor-pointer select-none';
+      div.setAttribute('data-cust-idx', idx);
+      div.className = 'flex items-center space-x-2 p-1.5 hover:bg-white rounded border border-transparent hover:border-gray-200 cursor-pointer select-none min-w-0';
       div.style.display = isVisible ? 'flex' : 'none';
       div.onclick = function(e) {
-        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL')) return;
+        if (e.target && e.target.closest && e.target.closest('input, label')) return;
         const cb = document.getElementById('cust_' + idx);
         if (cb) {
           cb.checked = !cb.checked;
           toggleCustomerSelectByIdx(idx, cb.checked);
         }
       };
-      div.innerHTML = '<input type="checkbox" id="cust_' + idx + '" ' + isChecked + ' onchange="toggleCustomerSelectByIdx(' + idx + ', this.checked)" class="rounded text-blue-600 cursor-pointer">' +
-        '<label for="cust_' + idx + '" class="text-xs font-medium cursor-pointer truncate w-full">' + escapeHtml(cust.key) + '</label>';
+
+      div.innerHTML =
+        '<input type="checkbox" id="cust_' + idx + '" ' + isChecked + ' onchange="toggleCustomerSelectByIdx(' + idx + ', this.checked)" class="rounded text-blue-600 cursor-pointer shrink-0">' +
+        '<label for="cust_' + idx + '" class="text-xs font-medium cursor-pointer flex items-center justify-between gap-1.5 min-w-0 flex-1">' +
+          '<span class="truncate" title="' + escapeHtml(cust.key) + '">' + escapeHtml(cust.key) + '</span>' +
+          badgeHtml +
+        '</label>';
+
       container.appendChild(div);
     });
+
+    updateCustomerEmptyNotice(visibleCount);
   }
 
   function filterCustomerDropdown() {
-    const q = safeStr(document.getElementById('custSearchInput').value).toLowerCase();
+    const searchInput = document.getElementById('custSearchInput');
+    const searchQ = safeStr(searchInput ? searchInput.value : '').trim().toLowerCase();
     const container = document.getElementById('customerListContainer');
-    const children = container.children;
-    customerList.forEach(function(cust, i) {
-      if (children[i]) {
-        children[i].style.display = (cust.key.toLowerCase().indexOf(q) !== -1) ? 'flex' : 'none';
-      }
+    if (!container) return;
+
+    const itemNodes = container.querySelectorAll('[data-cust-idx]');
+    let visibleCount = 0;
+
+    itemNodes.forEach(function(node) {
+      const idx = parseInt(node.getAttribute('data-cust-idx'), 10);
+      const cust = customerList[idx];
+      if (!cust) return;
+      const isVisible = doesCustomerMatchActiveFilter(cust, searchQ);
+      node.style.display = isVisible ? 'flex' : 'none';
+      if (isVisible) visibleCount++;
     });
+
+    updateCustomerEmptyNotice(visibleCount);
   }
 
   function toggleCustomerSelectByIdx(idx, isChecked) {
@@ -1922,14 +2585,31 @@
   }
 
   function selectAllCustomers(status) {
+    const visibleCustomers = getVisibleCustomers();
+    if (visibleCustomers.length === 0) {
+      showNotification('Tidak ada pelanggan yang sedang tampil sesuai filter saat ini.', 'warning', 'Filter Kosong');
+      return;
+    }
+
     resetEmptyRows();
-    resetUncheckedInvoicesMemory();
 
     if (status) {
-      selectedCustomerKeys = new Set(customerList.map(function(c) { return c.key; }));
+      visibleCustomers.forEach(function(cust) {
+        selectedCustomerKeys.add(cust.key);
+      });
     } else {
-      selectedCustomerKeys.clear();
+      const removedCustKeySet = new Set();
+      visibleCustomers.forEach(function(cust) {
+        selectedCustomerKeys.delete(cust.key);
+        removedCustKeySet.add(cust.key);
+      });
+      rawPiutangData.forEach(function(item) {
+        if (removedCustKeySet.has(getCustomerKey(item.noPelanggan, item.namaPelanggan))) {
+          uncheckedInvoiceKeys.delete(getInvoiceUniqueKey(item));
+        }
+      });
     }
+
     renderCustomerDropdown();
     renderPiutangTable();
   }
@@ -2023,16 +2703,24 @@
     tbody.innerHTML = '';
 
     recalculateItemsUmur();
+    updateMultiSellerWarningBanner();
 
     const filtered = rawPiutangData.filter(function(item) {
       const key = getCustomerKey(item.noPelanggan, item.namaPelanggan);
-      return selectedCustomerKeys.has(key);
+      const sellerKey = getSellerKey(item.namaPenjual);
+      return selectedCustomerKeys.has(key) && selectedSellerKeys.has(sellerKey);
     });
 
     renderedFilteredItems = sortItemsByCustomerAZ(filtered);
 
     if (renderedFilteredItems.length === 0 && customEmptyRows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-gray-400">Silakan centang pelanggan di atas untuk menampilkan faktur.</td></tr>';
+      let emptyText = 'Silakan centang pelanggan di atas untuk menampilkan faktur.';
+      if (sellerList.length > 0 && selectedSellerKeys.size === 0) {
+        emptyText = 'Semua penjual sedang tidak dicentang pada filter Nama Penjual.';
+      } else if (selectedCustomerKeys.size > 0 && !isAllSellersSelected()) {
+        emptyText = 'Tidak ada faktur untuk pelanggan terpilih pada filter Nama Penjual saat ini.';
+      }
+      tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-gray-400">' + escapeHtml(emptyText) + '</td></tr>';
       currentActiveItems = [];
       syncMasterCheckboxState();
       renderPDFPreview([]);

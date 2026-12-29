@@ -377,72 +377,168 @@
     </div>
 
     <div class="no-print bg-white rounded-2xl shadow-sm p-5 border border-gray-200">
-      <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 mb-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <label class="font-bold text-gray-700 text-xs sm:text-sm inline-flex items-center gap-1.5">
-            <i data-lucide="search" class="w-4 h-4 text-blue-700 shrink-0"></i>
-            <span>Pilih Pelanggan (Bisa Ceklist Beberapa Pelanggan):</span>
-          </label>
-          <span id="smartFillBadge" class="bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
-            <span id="smartFillBadgeText">SmartFill: Menunggu data...</span>
-          </span>
+      <div class="flex flex-col gap-2.5 mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="font-bold text-gray-700 text-xs sm:text-sm inline-flex items-center gap-1.5">
+              <i data-lucide="search" class="w-4 h-4 text-blue-700 shrink-0"></i>
+              <span>Pilih Pelanggan (Bisa Ceklist Beberapa Pelanggan):</span>
+            </label>
+            <span id="smartFillBadge" class="bg-indigo-50 text-indigo-800 border border-indigo-200 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
+              <span id="smartFillBadgeText">SmartFill: Menunggu data...</span>
+            </span>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <button type="button" onclick="selectAllCustomers(true)" title="Centang semua pelanggan yang sedang tampil sesuai filter" class="text-blue-600 font-bold hover:underline whitespace-nowrap">Centang Semua</button>
+            <span class="text-gray-300">|</span>
+            <button type="button" onclick="selectAllCustomers(false)" title="Hapus centang semua pelanggan yang sedang tampil sesuai filter" class="text-red-500 font-bold hover:underline whitespace-nowrap">Hapus Semua</button>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5 text-xs">
-          <div class="flex items-center gap-1.5 bg-gray-100 px-2.5 py-1 rounded-lg border border-gray-200">
-            <span class="font-semibold text-gray-600 whitespace-nowrap">Komposisi Minggu:</span>
-            <div id="smartFillWeekDropdown" class="cselect-wrap cselect-inline cselect-size-sm sfweek-wrap">
-              <button type="button" id="smartFillWeekTrigger" class="cselect-trigger" aria-haspopup="listbox" aria-expanded="false" onclick="toggleSmartFillWeekMenu(event)">
-                <span id="smartFillWeekLabel" class="cselect-label">Otomatis dari Tanggal</span>
-                <span class="cselect-chevron"><i data-lucide="chevron-down" class="w-4 h-4"></i></span>
-              </button>
-              <div id="smartFillWeekMenu" class="cselect-menu sfweek-menu" role="listbox" aria-multiselectable="true" onclick="event.stopPropagation()">
-                <button type="button" id="sfWeekOptAuto" class="cselect-option is-selected" role="option" aria-selected="true" onclick="selectSmartFillAuto()">
-                  <span class="cselect-option-content">
-                    <span class="cselect-option-main">Otomatis dari Tanggal</span>
-                  </span>
-                  <span class="cselect-option-check"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
+
+        <div class="flex flex-wrap items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-gray-200 shadow-xs">
+              <span class="font-semibold text-gray-600 whitespace-nowrap inline-flex items-center gap-1">
+                <i data-lucide="calendar-range" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+                <span>Komposisi Minggu:</span>
+              </span>
+              <div id="smartFillWeekDropdown" class="cselect-wrap cselect-inline cselect-size-sm sfweek-wrap">
+                <button type="button" id="smartFillWeekTrigger" class="cselect-trigger" aria-haspopup="listbox" aria-expanded="false" onclick="toggleSmartFillWeekMenu(event)">
+                  <span id="smartFillWeekLabel" class="cselect-label">Otomatis dari Tanggal</span>
+                  <span class="cselect-chevron"><i data-lucide="chevron-down" class="w-4 h-4"></i></span>
                 </button>
-                <div class="sfweek-divider"></div>
-                <button type="button" id="sfWeekOptAll" class="cselect-option sfweek-option" role="option" aria-selected="false" onclick="toggleSmartFillAllWeeks()">
-                  <span class="sfweek-check">
-                    <span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span>
-                    <span class="sfweek-icon-minus"><i data-lucide="minus" class="w-3 h-3"></i></span>
-                  </span>
-                  <span class="cselect-option-content">
-                    <span class="cselect-option-main">Paksa Semua Minggu (1–4)</span>
-                  </span>
+                <div id="smartFillWeekMenu" class="cselect-menu sfweek-menu" role="listbox" aria-multiselectable="true" onclick="event.stopPropagation()">
+                  <button type="button" id="sfWeekOptAuto" class="cselect-option is-selected" role="option" aria-selected="true" onclick="selectSmartFillAuto()">
+                    <span class="cselect-option-content">
+                      <span class="cselect-option-main">Otomatis dari Tanggal</span>
+                    </span>
+                    <span class="cselect-option-check"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
+                  </button>
+                  <div class="sfweek-divider"></div>
+                  <button type="button" id="sfWeekOptAll" class="cselect-option sfweek-option" role="option" aria-selected="false" onclick="toggleSmartFillAllWeeks()">
+                    <span class="sfweek-check">
+                      <span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span>
+                      <span class="sfweek-icon-minus"><i data-lucide="minus" class="w-3 h-3"></i></span>
+                    </span>
+                    <span class="cselect-option-content">
+                      <span class="cselect-option-main">Paksa Semua Minggu (1–4)</span>
+                    </span>
+                  </button>
+                  <button type="button" class="cselect-option sfweek-option" data-week="Minggu 1" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 1')">
+                    <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
+                    <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 1</span></span>
+                  </button>
+                  <button type="button" class="cselect-option sfweek-option" data-week="Minggu 2" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 2')">
+                    <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
+                    <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 2</span></span>
+                  </button>
+                  <button type="button" class="cselect-option sfweek-option" data-week="Minggu 3" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 3')">
+                    <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
+                    <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 3</span></span>
+                  </button>
+                  <button type="button" class="cselect-option sfweek-option" data-week="Minggu 4" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 4')">
+                    <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
+                    <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 4</span></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-gray-200 shadow-xs">
+              <span class="font-semibold text-gray-600 whitespace-nowrap inline-flex items-center gap-1">
+                <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+                <span>Komposisi Hari:</span>
+              </span>
+              <div id="smartFillDayDropdown" class="cselect-wrap cselect-inline cselect-size-sm sfweek-wrap sfday-wrap">
+                <button type="button" id="smartFillDayTrigger" class="cselect-trigger" aria-haspopup="listbox" aria-expanded="false" onclick="toggleSmartFillDayMenu(event)">
+                  <span id="smartFillDayLabel" class="cselect-label">Otomatis dari Tanggal</span>
+                  <span class="cselect-chevron"><i data-lucide="chevron-down" class="w-4 h-4"></i></span>
                 </button>
-                <button type="button" class="cselect-option sfweek-option" data-week="Minggu 1" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 1')">
-                  <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
-                  <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 1</span></span>
-                </button>
-                <button type="button" class="cselect-option sfweek-option" data-week="Minggu 2" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 2')">
-                  <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
-                  <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 2</span></span>
-                </button>
-                <button type="button" class="cselect-option sfweek-option" data-week="Minggu 3" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 3')">
-                  <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
-                  <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 3</span></span>
-                </button>
-                <button type="button" class="cselect-option sfweek-option" data-week="Minggu 4" role="option" aria-selected="false" onclick="toggleSmartFillWeek('Minggu 4')">
-                  <span class="sfweek-check"><span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span></span>
-                  <span class="cselect-option-content"><span class="cselect-option-main">Paksa Minggu 4</span></span>
-                </button>
+                <div id="smartFillDayMenu" class="cselect-menu sfweek-menu sfday-menu" role="listbox" aria-multiselectable="true" onclick="event.stopPropagation()">
+                  <button type="button" id="sfDayOptAuto" class="cselect-option is-selected" role="option" aria-selected="true" onclick="selectSmartFillDayAuto()">
+                    <span class="cselect-option-content">
+                      <span class="cselect-option-main">Otomatis dari Tanggal</span>
+                    </span>
+                    <span class="cselect-option-check"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>
+                  </button>
+                  <div class="sfweek-divider"></div>
+                  <button type="button" id="sfDayOptAll" class="cselect-option sfweek-option" role="option" aria-selected="false" onclick="toggleSmartFillAllDays()">
+                    <span class="sfweek-check">
+                      <span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span>
+                      <span class="sfweek-icon-minus"><i data-lucide="minus" class="w-3 h-3"></i></span>
+                    </span>
+                    <span class="cselect-option-content">
+                      <span id="sfDayOptAllText" class="cselect-option-main">Paksa Semua Hari</span>
+                    </span>
+                  </button>
+                  <div id="sfDayDynamicOptions">
+                    <div class="cselect-empty">Memuat daftar hari...</div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-          <button onclick="applySmartFill(true)" class="text-indigo-600 font-bold hover:underline whitespace-nowrap inline-flex items-center gap-1" title="Terapkan ulang jadwal SmartFill">
+
+          <button type="button" onclick="applySmartFill(true)" class="text-indigo-600 font-bold hover:underline whitespace-nowrap inline-flex items-center gap-1" title="Terapkan ulang jadwal SmartFill (mereset filter penjual ke semua)">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5 shrink-0"></i>
             <span>Terapkan SmartFill</span>
           </button>
-          <span class="text-gray-300">|</span>
-          <button onclick="selectAllCustomers(true)" class="text-blue-600 font-bold hover:underline whitespace-nowrap">Centang Semua</button>
-          <span class="text-gray-300">|</span>
-          <button onclick="selectAllCustomers(false)" class="text-red-500 font-bold hover:underline whitespace-nowrap">Hapus Semua</button>
         </div>
       </div>
-      <input type="text" id="custSearchInput" onkeyup="filterCustomerDropdown()" placeholder="Ketik nama atau kode pelanggan..." class="w-full border border-slate-300 rounded-xl p-2.5 text-xs sm:text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+      <div class="flex flex-col md:flex-row gap-2 mb-2">
+        <div id="sellerFilterDropdown" class="cselect-wrap seller-filter-wrap">
+          <button type="button" id="sellerFilterTrigger" class="cselect-trigger" aria-haspopup="listbox" aria-expanded="false" onclick="toggleSellerFilterMenu(event)">
+            <span class="seller-trigger-content">
+              <i data-lucide="user-check" class="w-4 h-4 shrink-0 text-blue-700 seller-trigger-icon"></i>
+              <span class="seller-trigger-prefix">Penjual:</span>
+              <span id="sellerFilterLabel" class="cselect-label">Semua Penjual</span>
+            </span>
+            <span class="cselect-chevron"><i data-lucide="chevron-down" class="w-4 h-4"></i></span>
+          </button>
+          <div id="sellerFilterMenu" class="cselect-menu seller-filter-menu" role="listbox" aria-multiselectable="true" onclick="event.stopPropagation()">
+            <div class="seller-search-wrap">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              <input type="text" id="sellerSearchInput" oninput="filterSellerDropdownOptions()" onkeydown="handleSellerSearchKeydown(event)" placeholder="Cari nama penjual..." class="seller-search-input" autocomplete="off">
+            </div>
+            <button type="button" id="sellerOptAll" class="cselect-option sfweek-option is-selected" role="option" aria-selected="true" onclick="toggleAllSellers()">
+              <span class="sfweek-check">
+                <span class="sfweek-icon-check"><i data-lucide="check" class="w-3 h-3"></i></span>
+                <span class="sfweek-icon-minus"><i data-lucide="minus" class="w-3 h-3"></i></span>
+              </span>
+              <span class="cselect-option-content">
+                <span class="cselect-option-main">Semua Penjual</span>
+              </span>
+              <span id="sellerOptAllCount" class="seller-opt-count">0</span>
+            </button>
+            <div class="sfweek-divider"></div>
+            <div id="sellerDynamicOptions" class="seller-options-list">
+              <div class="cselect-empty">Memuat daftar penjual...</div>
+            </div>
+          </div>
+        </div>
+
+        <input type="text" id="custSearchInput" oninput="filterCustomerDropdown()" placeholder="Ketik nama atau kode pelanggan..." class="flex-1 w-full border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm h-[38px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+
+      <div id="multiSellerWarningBanner" class="hidden mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+          <div class="flex items-start gap-2 min-w-0 flex-1">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+            <div class="min-w-0 space-y-1">
+              <p id="multiSellerWarningTitle" class="font-bold leading-snug"></p>
+              <p id="multiSellerWarningDesc" class="text-[11px] text-amber-900 leading-relaxed"></p>
+              <div id="multiSellerWarningList" class="flex flex-wrap gap-1.5 pt-0.5"></div>
+            </div>
+          </div>
+          <button type="button" onclick="resetSellerFilterAndRefresh()" class="btn-animated shrink-0 self-start bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 py-1.5 rounded-lg text-[11px] shadow-sm inline-flex items-center gap-1.5">
+            <i data-lucide="users" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Pilih Semua Penjual</span>
+          </button>
+        </div>
+      </div>
+
       <div id="customerListContainer" class="max-h-40 overflow-y-auto border rounded-xl p-2 bg-gray-50 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
       </div>
     </div>
