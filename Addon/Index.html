@@ -9,6 +9,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <?!= include('Index-css'); ?>
+  <style id="dynamicPrintPageStyle"></style>
 </head>
 <body class="p-3 sm:p-6 text-gray-800">
 
@@ -100,8 +101,8 @@
               <i data-lucide="printer" class="w-4 h-4 shrink-0 text-blue-700"></i>
               <span>Ukuran Kertas Cetak:</span>
             </label>
-            <select id="confPaperSize" data-cselect-inline="true" data-cselect-accent="blue" data-cselect-minw="265px" onchange="onPaperOrBoldChange('paper')" class="cselect-native">
-              <option value="letter" selected>Continuous Form / Letter (279 x 216 mm)</option>
+            <select id="confPaperSize" data-cselect-inline="true" data-cselect-accent="blue" data-cselect-minw="285px" onchange="onPaperOrBoldChange('paper')" class="cselect-native">
+              <option value="letter" selected>Continuous Form / Letter (279.4 x 215.9 mm)</option>
               <option value="a4">A4 Landscape (297 x 210 mm)</option>
             </select>
           </div>
@@ -125,7 +126,7 @@
 
         <button onclick="toggleAdvancePanel()" id="btnToggleAdvance" class="btn-animated bg-slate-800 hover:bg-slate-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow flex items-center gap-1.5 shrink-0">
           <i data-lucide="settings" class="w-3.5 h-3.5 shrink-0"></i>
-          <span id="textToggleAdvance">Mode Advance (Tata Letak, Font & Sortir)</span>
+          <span id="textToggleAdvance">Mode Advance (Tata Letak, Font &amp; Sortir)</span>
         </button>
       </div>
 
@@ -170,28 +171,33 @@
     </div>
 
     <div id="advanceSettingsPanel" class="no-print hidden bg-white rounded-2xl shadow-md p-5 border-2 border-slate-300 space-y-5 text-xs">
-      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b pb-3">
+      <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 border-b pb-3">
         <div>
           <h3 class="text-sm font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
             <i data-lucide="settings" class="w-4 h-4 text-slate-700 shrink-0"></i>
-            <span>Pengaturan Advance: Gaya Font, Kalkulasi Umur, Mode Sortir & Tata Letak</span>
-            <span class="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded-full font-semibold">Tersimpan Otomatis di Browser</span>
+            <span>Pengaturan Advance: Kertas, Margin, Font, Umur, Sortir &amp; Tata Letak</span>
+            <span id="advActivePaperBadge" class="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] px-2 py-0.5 rounded-full font-bold">Profil Aktif: Letter</span>
+            <span class="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded-full font-semibold">Tersimpan Terpisah per Kertas</span>
           </h3>
-          <p class="text-[11px] text-gray-500 mt-0.5">Ubah gaya huruf, metode hitung umur faktur, urutan penyortiran data, dan ukuran tata letak sesuai kebutuhan cetak Anda.</p>
+          <p class="text-[11px] text-gray-500 mt-0.5">Pengaturan tata letak, margin, font, dan kaki tabel disimpan terpisah untuk profil Letter dan A4 agar kedua kertas memiliki kalibrasi optimalnya masing-masing.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button onclick="exportAdvancePreset()" class="btn-animated bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
+          <button type="button" onclick="copyProfileFromOtherPaper()" id="btnCopyOtherPaperProfile" class="btn-animated bg-slate-700 hover:bg-slate-800 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
+            <i data-lucide="copy" class="w-3.5 h-3.5 shrink-0"></i>
+            <span id="textCopyOtherPaperProfile">Salin dari A4</span>
+          </button>
+          <button type="button" onclick="exportAdvancePreset()" class="btn-animated bg-blue-600 hover:bg-blue-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
             <i data-lucide="upload" class="w-3.5 h-3.5 shrink-0"></i>
             <span>Ekspor Preset (.json)</span>
           </button>
-          <button onclick="triggerImportPreset()" class="btn-animated bg-purple-600 hover:bg-purple-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
+          <button type="button" onclick="triggerImportPreset()" class="btn-animated bg-purple-600 hover:bg-purple-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
             <i data-lucide="download" class="w-3.5 h-3.5 shrink-0"></i>
             <span>Impor Preset (.json)</span>
           </button>
           <input type="file" id="importPresetFileInput" accept=".json" onchange="importAdvancePreset(event)" class="hidden">
-          <button onclick="resetAdvanceToDefault()" class="btn-animated bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
+          <button type="button" onclick="resetAdvanceToDefault()" class="btn-animated bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5">
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 shrink-0"></i>
-            <span>Reset ke Standar</span>
+            <span>Reset Profil Ini</span>
           </button>
         </div>
       </div>
@@ -203,17 +209,17 @@
               <i data-lucide="type" class="w-3.5 h-3.5 text-indigo-700 shrink-0"></i>
               <span>Gaya Font Dokumen LHT (10 Font Standar Faktur):</span>
             </label>
-            <p class="text-[11px] text-indigo-700">Dirancang dengan fitur angka sejajar (<i>tabular-nums</i>) agar nilai Rupiah & nomor faktur lurus rapi dari atas ke bawah.</p>
+            <p class="text-[11px] text-indigo-700">Dirancang dengan fitur angka sejajar (<i>tabular-nums</i>) agar nilai Rupiah &amp; nomor faktur lurus rapi dari atas ke bawah.</p>
           </div>
           <div>
             <select id="adv_fontFamily" data-cselect-accent="indigo" onchange="saveAdvanceFromUI()" class="cselect-native">
-              <option value="Inter">1. Inter (Standar Modern - Sangat Tajam & Jelas)</option>
-              <option value="Roboto">2. Roboto (Standar Bisnis Google - Tegas & Padat)</option>
+              <option value="Inter">1. Inter (Standar Modern - Sangat Tajam &amp; Jelas)</option>
+              <option value="Roboto">2. Roboto (Standar Bisnis Google - Tegas &amp; Padat)</option>
               <option value="Open Sans">3. Open Sans (Korporat - Rongga Huruf Lebar)</option>
-              <option value="IBM Plex Sans">4. IBM Plex Sans (Standar Finansial & Akuntansi)</option>
+              <option value="IBM Plex Sans">4. IBM Plex Sans (Standar Finansial &amp; Akuntansi)</option>
               <option value="Source Sans 3">5. Source Sans 3 (Standar Dokumen Tabel Padat)</option>
               <option value="PT Sans">6. PT Sans (Semi-Ramping - Hemat Ruang Nama Toko)</option>
-              <option value="Inconsolata">7. Inconsolata (Monospace Faktur & Dot-Matrix Ramping)</option>
+              <option value="Inconsolata">7. Inconsolata (Monospace Faktur &amp; Dot-Matrix Ramping)</option>
               <option value="Roboto Mono">8. Roboto Mono (Monospace Akuntansi - Digit Lurus)</option>
               <option value="IBM Plex Mono">9. IBM Plex Mono (Monospace Logistik / Mesin Ketik)</option>
               <option value="Tinos">10. Tinos (Serif Formal / Gaya Times New Roman)</option>
@@ -226,11 +232,11 @@
             <label for="adv_dynamicAgeByDate" class="font-bold text-amber-950 text-xs flex items-center justify-between gap-1.5">
               <span class="inline-flex items-center gap-1.5">
                 <i data-lucide="calendar" class="w-3.5 h-3.5 text-amber-700 shrink-0"></i>
-                <span>Mode Perhitungan Kolom "Umur" Faktur:</span>
+                <span>Mode Perhitungan Kolom "Umur" Faktur (Global):</span>
               </span>
               <span id="advAgeModeStatusBadge" class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full text-[10px] font-bold">Standar (Real-Time)</span>
             </label>
-            <p class="text-[11px] text-amber-800">Pilih apakah kolom <b>Umur</b> di tabel, kanvas pratinjau, PDF, dan yang disimpan ke Spreadsheet dihitung dari tanggal hari ini (Standar) atau mengikuti input <b>Tanggal</b> di atas.</p>
+            <p class="text-[11px] text-amber-800">Pilih apakah kolom <b>Umur</b> di tabel, kanvas pratinjau, PDF, dan Spreadsheet dihitung dari tanggal hari ini (Standar) atau mengikuti input <b>Tanggal</b> di atas.</p>
           </div>
           <div>
             <select id="adv_dynamicAgeByDate" data-cselect-accent="amber" onchange="saveAdvanceFromUI()" class="cselect-native">
@@ -245,7 +251,7 @@
             <label for="adv_sortMode" class="font-bold text-emerald-950 text-xs flex items-center justify-between gap-1.5">
               <span class="inline-flex items-center gap-1.5">
                 <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-emerald-700 shrink-0"></i>
-                <span>Mode Pengurutan (Sortir) Data Faktur:</span>
+                <span>Mode Pengurutan (Sortir) Data Faktur (Global):</span>
               </span>
               <span id="advSortModeStatusBadge" class="bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full text-[10px] font-bold">Nama A-Z</span>
             </label>
@@ -261,28 +267,137 @@
         </div>
       </div>
 
+      <div class="bg-sky-50/70 p-4 rounded-xl border border-sky-200 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-sky-200 pb-1.5">
+          <h4 class="font-bold text-sky-950 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+            <i data-lucide="printer" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Sesi 0: Margin Kertas (mm), Aturan @page Browser, Skala Cetak &amp; Pratinjau</span>
+          </h4>
+          <span id="advPaperDimBadge" class="text-[10px] font-mono font-bold bg-white text-sky-900 border border-sky-200 px-2 py-0.5 rounded-md">279.4 x 215.9 mm</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div>
+            <label for="adv_marginTop" class="block font-semibold text-gray-700 mb-1">Margin Atas (mm)</label>
+            <input type="number" step="0.5" min="0" max="40" id="adv_marginTop" onchange="saveAdvanceFromUI()" class="w-full border border-sky-200 bg-white rounded-lg p-1.5 font-mono">
+          </div>
+          <div>
+            <label for="adv_marginBottom" class="block font-semibold text-gray-700 mb-1">Margin Bawah (mm)</label>
+            <input type="number" step="0.5" min="0" max="40" id="adv_marginBottom" onchange="saveAdvanceFromUI()" class="w-full border border-sky-200 bg-white rounded-lg p-1.5 font-mono">
+          </div>
+          <div>
+            <label for="adv_marginLeft" class="block font-semibold text-gray-700 mb-1">Margin Kiri (mm)</label>
+            <input type="number" step="0.5" min="0" max="40" id="adv_marginLeft" onchange="saveAdvanceFromUI()" class="w-full border border-sky-200 bg-white rounded-lg p-1.5 font-mono">
+          </div>
+          <div>
+            <label for="adv_marginRight" class="block font-semibold text-gray-700 mb-1">Margin Kanan (mm)</label>
+            <input type="number" step="0.5" min="0" max="40" id="adv_marginRight" onchange="saveAdvanceFromUI()" class="w-full border border-sky-200 bg-white rounded-lg p-1.5 font-mono">
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label for="adv_printScalePercent" class="block font-semibold text-gray-700 mb-1">Skala Konten Cetak (%)</label>
+            <input type="number" step="1" min="50" max="150" id="adv_printScalePercent" onchange="saveAdvanceFromUI()" class="w-full border border-sky-300 bg-white rounded-lg p-1.5 font-mono font-bold text-sky-900">
+          </div>
+        </div>
+
+        <div id="adv_unprintableWarning" class="hidden rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 flex items-start gap-2">
+          <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5"></i>
+          <span>Salah satu margin kurang dari <b>3 mm</b>. Mayoritas printer inkjet, laser, maupun dot-matrix memiliki area tepi mati fisik sekitar 3–5 mm sehingga garis kotak terluar atau baris paling bawah berisiko terpotong.</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 pt-1">
+          <label for="adv_pageFollowPaperDropdown" class="empty-switch-card w-full">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_pageFollowPaperDropdown" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800 leading-tight">@page Ikuti dropdown ukuran kertas (Letter / A4)</span>
+          </label>
+
+          <label for="adv_pageCleanMode" class="empty-switch-card w-full">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_pageCleanMode" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800 leading-tight">Mode bersih @page { margin: 0 } (sembunyikan URL google.script.*)</span>
+          </label>
+
+          <label for="adv_previewMatchPaperRatio" class="empty-switch-card w-full">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_previewMatchPaperRatio" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800 leading-tight">Rasio pratinjau layar ikut ukuran Letter / A4</span>
+          </label>
+
+          <label for="adv_previewShowSafeGuide" class="empty-switch-card w-full">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_previewShowSafeGuide" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800 leading-tight">Tampilkan garis batas aman cetak (~4 mm) di layar</span>
+          </label>
+
+          <label for="adv_showOverflowWarning" class="empty-switch-card w-full">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_showOverflowWarning" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800 leading-tight">Peringatan otomatis jika halaman meluber</span>
+          </label>
+
+          <label for="adv_showPrintTips" class="empty-switch-card w-full">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_showPrintTips" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800 leading-tight">Tampilkan tip cetak di atas pratinjau (Global)</span>
+          </label>
+        </div>
+
+        <p class="text-[10.5px] text-sky-900/90 bg-white/80 border border-sky-200 rounded-lg px-3 py-1.5 leading-relaxed">
+          <b>Realitas teknis printer:</b> pilihan nama printer, rangkap/duplex, serta batas mekanis tractor-feed dot-matrix tetap dikendalikan oleh driver OS/dialog cetak. Mengaktifkan <b>Mode bersih</b> akan memakai padding internal sebesar margin di atas sekaligus menekan URL browser di Chrome/Edge.
+        </p>
+      </div>
+
       <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
         <h4 class="font-bold text-blue-900 uppercase tracking-wider text-[11px] border-b border-slate-200 pb-1.5 flex items-center gap-1.5">
           <i data-lucide="layout-list" class="w-3.5 h-3.5 shrink-0"></i>
-          <span>Sesi 1: Judul & Informasi Header (Nama, Perusahaan, Divisi, Tanggal, Admin)</span>
+          <span>Sesi 1: Judul &amp; Informasi Header (Nama, Perusahaan, Divisi, Tanggal, Admin)</span>
         </h4>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Font Judul Utama (px)</label>
+            <label for="adv_titleFontSize" class="block font-semibold text-gray-700 mb-1">Font Judul Utama (px)</label>
             <input type="number" step="0.5" id="adv_titleFontSize" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Tinggi Baris Judul (px)</label>
+            <label for="adv_titleHeight" class="block font-semibold text-gray-700 mb-1">Tinggi Baris Judul (px)</label>
             <input type="number" step="1" id="adv_titleHeight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Font Info Header (px)</label>
+            <label for="adv_titleMarginBottomPx" class="block font-semibold text-gray-700 mb-1">Jarak Bawah Judul (px)</label>
+            <input type="number" step="1" min="0" id="adv_titleMarginBottomPx" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+          </div>
+          <div>
+            <label for="adv_infoFontSize" class="block font-semibold text-gray-700 mb-1">Font Info Header (px)</label>
             <input type="number" step="0.5" id="adv_infoFontSize" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Tinggi Baris Info (px)</label>
+            <label for="adv_infoRowHeight" class="block font-semibold text-gray-700 mb-1">Tinggi Baris Info (px)</label>
             <input type="number" step="1" id="adv_infoRowHeight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
+          <div>
+            <label for="adv_infoMarginBottomPx" class="block font-semibold text-gray-700 mb-1">Jarak Info ke Tabel (px)</label>
+            <input type="number" step="1" min="0" id="adv_infoMarginBottomPx" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label for="adv_showAdminRow" class="empty-switch-card">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_showAdminRow" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800">Tampilkan baris "Di input oleh" (Admin)</span>
+          </label>
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1.5">Lebar Kolom Informasi Header (%):</label>
@@ -291,31 +406,60 @@
       </div>
 
       <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-        <h4 class="font-bold text-blue-900 uppercase tracking-wider text-[11px] border-b border-slate-200 pb-1.5 flex items-center gap-1.5">
-          <i data-lucide="table" class="w-3.5 h-3.5 shrink-0"></i>
-          <span>Sesi 2: Tabel Isian Data Faktur (15 Kolom)</span>
-        </h4>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+          <h4 class="font-bold text-blue-900 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+            <i data-lucide="table" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Sesi 2: Tabel Isian Data Faktur (15 Kolom)</span>
+          </h4>
+          <button type="button" id="btnAutoFitNow" onclick="applyAutoFitNow()" class="btn-animated bg-blue-700 hover:bg-blue-800 text-white font-bold px-2.5 py-1 rounded-lg text-[11px] inline-flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="maximize-2" class="w-3 h-3 shrink-0"></i>
+            <span id="textAutoFitNow">Auto-Sesuaikan untuk 17 Baris</span>
+          </button>
+        </div>
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Font Judul Kolom / TH (px)</label>
+            <label for="adv_thFontSize" class="block font-semibold text-gray-700 mb-1">Font Judul Kolom / TH (px)</label>
             <input type="number" step="0.5" id="adv_thFontSize" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Tinggi Judul Kolom / TH (px)</label>
+            <label for="adv_thHeight" class="block font-semibold text-gray-700 mb-1">Tinggi Judul Kolom / TH (px)</label>
             <input type="number" step="1" id="adv_thHeight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Font Isi Data Faktur (px)</label>
+            <label for="adv_tdFontSize" class="block font-semibold text-gray-700 mb-1">Font Isi Data Faktur (px)</label>
             <input type="number" step="0.5" id="adv_tdFontSize" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Tinggi Baris Data Faktur (px)</label>
+            <label for="adv_tdRowHeight" class="block font-semibold text-gray-700 mb-1">Tinggi Baris Data Faktur (px)</label>
             <input type="number" step="1" id="adv_tdRowHeight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div class="col-span-2 sm:col-span-1">
             <label for="adv_rowsPerPage" class="block font-semibold text-gray-700 mb-1">Maks. Baris per Halaman</label>
-            <input type="number" step="1" min="1" id="adv_rowsPerPage" onchange="saveAdvanceFromUI()" class="w-full border border-blue-300 bg-blue-50/40 rounded-lg p-1.5 font-mono">
+            <input type="number" step="1" min="1" id="adv_rowsPerPage" onchange="saveAdvanceFromUI()" class="w-full border border-blue-300 bg-blue-50/40 rounded-lg p-1.5 font-mono font-bold text-blue-950">
           </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label for="adv_autoFitToRowsPerPage" class="empty-switch-card">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_autoFitToRowsPerPage" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800">Otomatis sesuaikan tinggi/padding/font saat Maks. Baris berubah</span>
+          </label>
+          <label for="adv_showRpPrefixInLht" class="empty-switch-card">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_showRpPrefixInLht" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800">Tampilkan awalan "Rp " di angka tabel LHT</span>
+          </label>
+          <label for="adv_noWrapCustomerName" class="empty-switch-card">
+            <span class="empty-switch">
+              <input type="checkbox" id="adv_noWrapCustomerName" onchange="saveAdvanceFromUI()">
+              <span class="empty-switch-slider"></span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-800">Nama Customer 1 baris (potong jika kepanjangan)</span>
+          </label>
         </div>
         <div>
           <label class="block font-semibold text-gray-700 mb-1.5">Proporsi Lebar Masing-Masing Kolom Data (15 Kolom):</label>
@@ -326,27 +470,272 @@
       <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
         <h4 class="font-bold text-blue-900 uppercase tracking-wider text-[11px] border-b border-slate-200 pb-1.5 flex items-center gap-1.5">
           <i data-lucide="pen-tool" class="w-3.5 h-3.5 shrink-0"></i>
-          <span>Sesi 3: Kaki Tabel (TOTAL TAGIHAN, TOTAL BAYAR & TTD)</span>
+          <span>Sesi 3: Kaki Tabel (TOTAL &amp; TTD), Multi-Halaman &amp; Nomor Halaman</span>
         </h4>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Font Baris TOTAL (px)</label>
+            <label for="adv_totalFontSize" class="block font-semibold text-gray-700 mb-1">Font Baris TOTAL (px)</label>
             <input type="number" step="0.5" id="adv_totalFontSize" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Tinggi Baris TOTAL (px)</label>
+            <label for="adv_totalRowHeight" class="block font-semibold text-gray-700 mb-1">Tinggi Baris TOTAL (px)</label>
             <input type="number" step="1" id="adv_totalRowHeight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Font Baris TTD (px)</label>
+            <label for="adv_ttdFontSize" class="block font-semibold text-gray-700 mb-1">Font Baris TTD (px)</label>
             <input type="number" step="0.5" id="adv_ttdFontSize" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
           <div>
-            <label class="block font-semibold text-gray-700 mb-1">Tinggi Kotak TTD (px)</label>
+            <label for="adv_ttdRowHeight" class="block font-semibold text-gray-700 mb-1">Tinggi Kotak TTD (px)</label>
             <input type="number" step="1" id="adv_ttdRowHeight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
           </div>
         </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+          <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+            <label for="adv_multiPageFooterMode" class="block font-bold text-slate-800 text-[11px]">Perilaku Baris TOTAL &amp; TTD Saat Multi-Halaman</label>
+            <select id="adv_multiPageFooterMode" onchange="saveAdvanceFromUI()" class="cselect-native">
+              <option value="every_page">Setiap lembar punya TOTAL sendiri (Subtotal per lembar — bawaan)</option>
+              <option value="last_page_only">Hanya di lembar terakhir (Grand Total semua baris)</option>
+              <option value="every_page_with_grand_last">Subtotal tiap lembar + Grand Total di lembar terakhir</option>
+            </select>
+            <p class="text-[10.5px] text-gray-500">Di mesin PDF, <code>showFoot: 'lastPage'</code> selalu aktif sebagai pengaman jika satu potongan halaman terpecah otomatis.</p>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2.5">
+            <label for="adv_showPageNumber" class="empty-switch-card w-full">
+              <span class="empty-switch">
+                <input type="checkbox" id="adv_showPageNumber" onchange="saveAdvanceFromUI()">
+                <span class="empty-switch-slider"></span>
+              </span>
+              <span class="text-[11px] font-bold text-slate-800">Tampilkan Nomor Halaman kecil (Hal. 1 / 2)</span>
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label for="adv_pageNumberPosition" class="block text-[10.5px] font-semibold text-gray-600 mb-1">Posisi</label>
+                <select id="adv_pageNumberPosition" data-cselect-size="sm" onchange="saveAdvanceFromUI()" class="cselect-native">
+                  <option value="bottom_right">Bawah Kanan</option>
+                  <option value="bottom_center">Bawah Tengah</option>
+                  <option value="bottom_left">Bawah Kiri</option>
+                  <option value="top_right">Atas Kanan</option>
+                </select>
+              </div>
+              <div>
+                <label for="adv_pageNumberFormat" class="block text-[10.5px] font-semibold text-gray-600 mb-1">Format Teks</label>
+                <input type="text" id="adv_pageNumberFormat" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg px-2 py-1 font-mono text-[11px] h-[28px]">
+              </div>
+              <div>
+                <label for="adv_pageNumberFontSizePt" class="block text-[10.5px] font-semibold text-gray-600 mb-1">Ukuran Font (pt)</label>
+                <input type="number" step="0.5" min="5" max="14" id="adv_pageNumberFontSizePt" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg px-2 py-1 font-mono text-[11px] h-[28px]">
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+
+      <details class="adv-details bg-slate-50 rounded-xl border border-slate-200">
+        <summary class="adv-details-summary font-bold text-blue-900 uppercase tracking-wider text-[11px] px-4 py-3 cursor-pointer flex items-center justify-between gap-2 select-none">
+          <span class="inline-flex items-center gap-1.5">
+            <i data-lucide="sliders" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Sesi 4: Kalibrasi Detail Browser, Mesin PDF (jsPDF) &amp; Warna</span>
+          </span>
+          <i data-lucide="chevron-down" class="w-4 h-4 adv-details-chevron shrink-0"></i>
+        </summary>
+        <div class="px-4 pb-4 pt-2 border-t border-slate-200 space-y-4">
+          <div class="space-y-2">
+            <div class="text-[10.5px] font-bold text-slate-600 uppercase tracking-wide">Tampilan &amp; Cetak Browser (CSS)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <div>
+                <label for="adv_browserCellPadV" class="block font-semibold text-gray-700 mb-1">Padding Atas/Bawah Sel (px)</label>
+                <input type="number" step="0.5" min="0" id="adv_browserCellPadV" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_browserCellPadH" class="block font-semibold text-gray-700 mb-1">Padding Kiri/Kanan Sel (px)</label>
+                <input type="number" step="0.5" min="0" id="adv_browserCellPadH" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_browserLineHeight" class="block font-semibold text-gray-700 mb-1">Line Height Tabel</label>
+                <input type="number" step="0.05" min="0.9" max="2" id="adv_browserLineHeight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_browserBorderWidth" class="block font-semibold text-gray-700 mb-1">Tebal Garis Tabel (px)</label>
+                <input type="number" step="0.25" min="0" max="4" id="adv_browserBorderWidth" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_browserTableValign" class="block font-semibold text-gray-700 mb-1">Perataan Vertikal Sel</label>
+                <select id="adv_browserTableValign" data-cselect-size="sm" onchange="saveAdvanceFromUI()" class="cselect-native">
+                  <option value="middle">Tengah (Middle)</option>
+                  <option value="top">Atas (Top)</option>
+                  <option value="bottom">Bawah (Bottom)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[10.5px] font-bold text-slate-600 uppercase tracking-wide">Posisi &amp; Spasi Mesin PDF (jsPDF / mm)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div>
+                <label for="adv_pdfTitleTopOffset" class="block font-semibold text-gray-700 mb-1">Offset Y Judul (mm)</label>
+                <input type="number" step="0.5" min="0" id="adv_pdfTitleTopOffset" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono" title="Jarak baseline judul dari Margin Atas (default 5 + 6 = 11 mm)">
+              </div>
+              <div>
+                <label for="adv_pdfHeaderGapBase" class="block font-semibold text-gray-700 mb-1">Jarak Judul ke Info (mm)</label>
+                <input type="number" step="0.5" min="1" id="adv_pdfHeaderGapBase" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfInfoRowGapBase" class="block font-semibold text-gray-700 mb-1">Jarak Baris Info (mm)</label>
+                <input type="number" step="0.5" min="1" id="adv_pdfInfoRowGapBase" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfTableStartGap" class="block font-semibold text-gray-700 mb-1">Jarak Info ke Tabel (mm)</label>
+                <input type="number" step="0.5" min="0.5" id="adv_pdfTableStartGap" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfCellPadding" class="block font-semibold text-gray-700 mb-1">Padding Sel PDF (mm)</label>
+                <input type="number" step="0.1" min="0.2" id="adv_pdfCellPadding" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfLineWidth" class="block font-semibold text-gray-700 mb-1">Tebal Garis PDF (mm)</label>
+                <input type="number" step="0.05" min="0.05" max="1.5" id="adv_pdfLineWidth" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <div class="w-44">
+                <label for="adv_pdfTableValign" class="block text-[10.5px] font-semibold text-gray-700 mb-1">Perataan Vertikal PDF</label>
+                <select id="adv_pdfTableValign" data-cselect-size="sm" onchange="saveAdvanceFromUI()" class="cselect-native">
+                  <option value="middle">Tengah (Middle)</option>
+                  <option value="top">Atas (Top)</option>
+                  <option value="bottom">Bawah (Bottom)</option>
+                </select>
+              </div>
+              <label for="adv_pdfRepeatHeaderOnSplit" class="empty-switch-card mt-4">
+                <span class="empty-switch">
+                  <input type="checkbox" id="adv_pdfRepeatHeaderOnSplit" onchange="saveAdvanceFromUI()">
+                  <span class="empty-switch-slider"></span>
+                </span>
+                <span class="text-[11px] font-semibold text-slate-800">Ulang header tabel PDF jika 1 lembar terpecah otomatis</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[10.5px] font-bold text-slate-600 uppercase tracking-wide">Skala Dasar Font (pt) &amp; Tinggi Minimal Baris PDF (mm)</div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div>
+                <label for="adv_pdfTitleFontBasePt" class="block font-semibold text-gray-700 mb-1">Base Font Judul (pt)</label>
+                <input type="number" step="0.2" id="adv_pdfTitleFontBasePt" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfInfoFontBasePt" class="block font-semibold text-gray-700 mb-1">Base Font Info (pt)</label>
+                <input type="number" step="0.2" id="adv_pdfInfoFontBasePt" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfThFontBasePt" class="block font-semibold text-gray-700 mb-1">Base Font TH (pt)</label>
+                <input type="number" step="0.2" id="adv_pdfThFontBasePt" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfTdFontBasePt" class="block font-semibold text-gray-700 mb-1">Base Font Isi (pt)</label>
+                <input type="number" step="0.2" id="adv_pdfTdFontBasePt" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfTotalFontBasePt" class="block font-semibold text-gray-700 mb-1">Base Font Total (pt)</label>
+                <input type="number" step="0.2" id="adv_pdfTotalFontBasePt" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfTtdFontBasePt" class="block font-semibold text-gray-700 mb-1">Base Font TTD (pt)</label>
+                <input type="number" step="0.2" id="adv_pdfTtdFontBasePt" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfThHeightBaseMm" class="block font-semibold text-gray-700 mb-1">Min. Tinggi TH (mm)</label>
+                <input type="number" step="0.2" id="adv_pdfThHeightBaseMm" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfTdHeightBaseMm" class="block font-semibold text-gray-700 mb-1">Min. Tinggi Isi (mm)</label>
+                <input type="number" step="0.2" id="adv_pdfTdHeightBaseMm" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfTotalHeightBaseMm" class="block font-semibold text-gray-700 mb-1">Min. Tinggi Total (mm)</label>
+                <input type="number" step="0.2" id="adv_pdfTotalHeightBaseMm" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+              <div>
+                <label for="adv_pdfTtdHeightBaseMm" class="block font-semibold text-gray-700 mb-1">Min. Tinggi TTD (mm)</label>
+                <input type="number" step="0.5" id="adv_pdfTtdHeightBaseMm" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 font-mono">
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[10.5px] font-bold text-slate-600 uppercase tracking-wide">Warna Dokumen (Layar &amp; PDF)</div>
+            <div class="flex flex-wrap items-center gap-4">
+              <label for="adv_borderColor" class="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <input type="color" id="adv_borderColor" onchange="saveAdvanceFromUI()" class="adv-color-input">
+                <span class="font-semibold text-gray-700 text-[11px]">Warna Garis Kotak</span>
+              </label>
+              <label for="adv_textColor" class="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <input type="color" id="adv_textColor" onchange="saveAdvanceFromUI()" class="adv-color-input">
+                <span class="font-semibold text-gray-700 text-[11px]">Warna Teks Utama</span>
+              </label>
+              <label for="adv_tableHeadBgColor" class="inline-flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <input type="color" id="adv_tableHeadBgColor" onchange="saveAdvanceFromUI()" class="adv-color-input">
+                <span class="font-semibold text-gray-700 text-[11px]">Latar Header Tabel</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="adv-details bg-slate-50 rounded-xl border border-slate-200">
+        <summary class="adv-details-summary font-bold text-blue-900 uppercase tracking-wider text-[11px] px-4 py-3 cursor-pointer flex items-center justify-between gap-2 select-none">
+          <span class="inline-flex items-center gap-1.5">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Sesi 5: Teks &amp; Label Dokumen Kustom</span>
+          </span>
+          <i data-lucide="chevron-down" class="w-4 h-4 adv-details-chevron shrink-0"></i>
+        </summary>
+        <div class="px-4 pb-4 pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="sm:col-span-2 lg:col-span-2">
+            <label for="adv_titlePrefix" class="block font-semibold text-gray-700 mb-1">Awalan Judul Dokumen</label>
+            <input type="text" id="adv_titlePrefix" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelNama" class="block font-semibold text-gray-700 mb-1">Label Nama</label>
+            <input type="text" id="adv_labelNama" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelPerusahaan" class="block font-semibold text-gray-700 mb-1">Label Perusahaan</label>
+            <input type="text" id="adv_labelPerusahaan" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelDivisi" class="block font-semibold text-gray-700 mb-1">Label Divisi</label>
+            <input type="text" id="adv_labelDivisi" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelTanggal" class="block font-semibold text-gray-700 mb-1">Label Tanggal</label>
+            <input type="text" id="adv_labelTanggal" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelAdmin" class="block font-semibold text-gray-700 mb-1">Label Admin</label>
+            <input type="text" id="adv_labelAdmin" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelTotalTagihan" class="block font-semibold text-gray-700 mb-1">Label Total Tagihan</label>
+            <input type="text" id="adv_labelTotalTagihan" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelTotalBayar" class="block font-semibold text-gray-700 mb-1">Label Total Bayar</label>
+            <input type="text" id="adv_labelTotalBayar" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelTtdLeft" class="block font-semibold text-gray-700 mb-1">Label TTD Kiri</label>
+            <input type="text" id="adv_labelTtdLeft" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+          <div>
+            <label for="adv_labelTtdRight" class="block font-semibold text-gray-700 mb-1">Label TTD Kanan</label>
+            <input type="text" id="adv_labelTtdRight" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1.5 text-xs">
+          </div>
+        </div>
+      </details>
     </div>
 
     <div class="no-print bg-white rounded-2xl shadow-sm p-5 border border-gray-200 grid grid-cols-2 md:grid-cols-6 gap-4 text-xs sm:text-sm">
@@ -608,11 +997,34 @@
       </div>
     </div>
 
-    <div class="mt-8 print-wrapper">
-      <div class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-        <h2 id="previewSectionTitle" class="text-lg font-bold text-gray-800">Pratinjau Lembar LHT (Maksimal 17 Baris Per Halaman)</h2>
+    <div class="mt-8 print-wrapper space-y-3">
+      <div class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 id="previewSectionTitle" class="text-lg font-bold text-gray-800">Pratinjau Lembar LHT</h2>
+          <span id="previewPaperMetaBadge" class="bg-slate-200 text-slate-800 px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono"></span>
+        </div>
         <div id="emptyRowCanvasHint" class="hidden bg-blue-50 text-blue-900 border border-blue-200 px-3 py-1.5 rounded-xl text-[11px] font-semibold items-center gap-1.5 max-w-2xl"></div>
       </div>
+
+      <div id="printTipsBanner" class="no-print lht-print-tips hidden">
+        <div class="flex items-start gap-2.5">
+          <i data-lucide="info" class="w-4 h-4 text-sky-700 shrink-0 mt-0.5"></i>
+          <div class="text-[11px] text-slate-700 leading-relaxed space-y-1">
+            <p class="font-bold text-slate-900">Tip Cetak Presisi (Menghindari URL google.script.* &amp; Terpotong):</p>
+            <ul class="list-disc pl-4 space-y-0.5">
+              <li>Untuk menghilangkan alamat <code>google.script.*</code> di tepi kertas saat memakai <b>Cetak Langsung (Browser)</b>, aktifkan <b>Mode bersih @page { margin: 0 }</b> di Mode Advance (atau matikan <i>Headers and footers</i> di dialog cetak browser).</li>
+              <li>Pastikan pilihan ukuran kertas di dialog printer sama dengan dropdown aplikasi (<b>Letter</b> atau <b>A4 Landscape</b>) dengan skala dialog <b>100% / Default</b>.</li>
+              <li>Untuk hasil paling konsisten tanpa pengaruh header/footer browser maupun perbedaan margin antar PC, gunakan tombol <b>Cetak Langsung (PDF)</b>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div id="previewOverflowSummaryBanner" class="no-print hidden rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 shadow-sm flex items-start gap-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+        <span id="previewOverflowSummaryText" class="leading-relaxed font-medium"></span>
+      </div>
+
       <div id="pdfPrintArea">
       </div>
     </div>

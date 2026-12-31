@@ -20,9 +20,33 @@
   let isConfLoaded = false;
   let isPiutangLoaded = false;
   let rowPointerDownPos = { x: 0, y: 0 };
+  let overflowRafId = null;
 
   const EMPTY_SELLER_KEY = '__EMPTY_SELLER__';
   const EMPTY_SELLER_LABEL = '(Tanpa Penjual)';
+  const MM_TO_PX = 96 / 25.4;
+
+  const STORAGE_KEY_ADVANCE_V2 = 'LHT_ADVANCE_SETTINGS_V2';
+  const STORAGE_KEY_ADVANCE_LEGACY = 'LHT_ADVANCE_SETTINGS_V1';
+
+  const PAPER_SPECS = {
+    letter: {
+      key: 'letter',
+      w: 279.4,
+      h: 215.9,
+      label: 'Letter',
+      shortLabel: 'Continuous Form / Letter',
+      fullLabel: 'Continuous Form / Letter (279.4 x 215.9 mm)'
+    },
+    a4: {
+      key: 'a4',
+      w: 297,
+      h: 210,
+      label: 'A4',
+      shortLabel: 'A4 Landscape',
+      fullLabel: 'A4 Landscape (297 x 210 mm)'
+    }
+  };
 
   const DAY_SORT_ORDER = {
     'senin': 1,
@@ -34,7 +58,6 @@
     'minggu': 7
   };
 
-  const STORAGE_KEY_ADVANCE = 'LHT_ADVANCE_SETTINGS_V1';
   const customSelectRegistry = new Map();
   let customSelectGlobalEventsBound = false;
 
@@ -62,7 +85,6 @@
       icon: 'check-circle-2',
       headerBg: 'bg-emerald-700',
       border: 'border-emerald-600',
-      badgeBg: 'bg-emerald-50 text-emerald-900',
       progressBg: 'bg-emerald-600'
     },
     error: {
@@ -70,7 +92,6 @@
       icon: 'alert-octagon',
       headerBg: 'bg-rose-700',
       border: 'border-rose-600',
-      badgeBg: 'bg-rose-50 text-rose-900',
       progressBg: 'bg-rose-600'
     },
     warning: {
@@ -78,7 +99,6 @@
       icon: 'alert-triangle',
       headerBg: 'bg-amber-600',
       border: 'border-amber-500',
-      badgeBg: 'bg-amber-50 text-amber-900',
       progressBg: 'bg-amber-500'
     },
     info: {
@@ -86,52 +106,21 @@
       icon: 'info',
       headerBg: 'bg-blue-900',
       border: 'border-blue-800',
-      badgeBg: 'bg-blue-50 text-blue-900',
       progressBg: 'bg-blue-700'
     }
   };
 
   const FONT_OPTIONS_MAP = {
-    'Inter': {
-      css: "'Inter', sans-serif",
-      pdf: 'helvetica'
-    },
-    'Roboto': {
-      css: "'Roboto', sans-serif",
-      pdf: 'helvetica'
-    },
-    'Open Sans': {
-      css: "'Open Sans', sans-serif",
-      pdf: 'helvetica'
-    },
-    'IBM Plex Sans': {
-      css: "'IBM Plex Sans', sans-serif",
-      pdf: 'helvetica'
-    },
-    'Source Sans 3': {
-      css: "'Source Sans 3', sans-serif",
-      pdf: 'helvetica'
-    },
-    'PT Sans': {
-      css: "'PT Sans', sans-serif",
-      pdf: 'helvetica'
-    },
-    'Inconsolata': {
-      css: "'Inconsolata', monospace",
-      pdf: 'courier'
-    },
-    'Roboto Mono': {
-      css: "'Roboto Mono', monospace",
-      pdf: 'courier'
-    },
-    'IBM Plex Mono': {
-      css: "'IBM Plex Mono', monospace",
-      pdf: 'courier'
-    },
-    'Tinos': {
-      css: "'Tinos', serif",
-      pdf: 'times'
-    }
+    'Inter': { css: "'Inter', sans-serif", pdf: 'helvetica' },
+    'Roboto': { css: "'Roboto', sans-serif", pdf: 'helvetica' },
+    'Open Sans': { css: "'Open Sans', sans-serif", pdf: 'helvetica' },
+    'IBM Plex Sans': { css: "'IBM Plex Sans', sans-serif", pdf: 'helvetica' },
+    'Source Sans 3': { css: "'Source Sans 3', sans-serif", pdf: 'helvetica' },
+    'PT Sans': { css: "'PT Sans', sans-serif", pdf: 'helvetica' },
+    'Inconsolata': { css: "'Inconsolata', monospace", pdf: 'courier' },
+    'Roboto Mono': { css: "'Roboto Mono', monospace", pdf: 'courier' },
+    'IBM Plex Mono': { css: "'IBM Plex Mono', monospace", pdf: 'courier' },
+    'Tinos': { css: "'Tinos', serif", pdf: 'times' }
   };
 
   const INFO_COL_LABELS = [
@@ -150,37 +139,129 @@
 
   const SECTION_WEIGHT_KEYS = ['header', 'tableHead', 'tableBody', 'tableFoot'];
 
-  const DEFAULT_ADVANCE_CONFIG = {
-    paperSize: 'letter',
-    forceAllBold: true,
-    forceAllNormal: false,
-    sectionBold: {
-      header: true,
-      tableHead: true,
-      tableBody: true,
-      tableFoot: true
-    },
-    fontFamily: 'Inter',
-    dynamicAgeByDate: false,
-    sortMode: 'nama_az',
-    titleFontSize: 14,
-    titleHeight: 20,
-    infoFontSize: 9.5,
-    infoRowHeight: 16,
-    infoColWidths: [6, 24, 10, 18, 6, 10, 8, 18],
-    thFontSize: 8.5,
-    thHeight: 22,
-    tdFontSize: 9.0,
-    tdRowHeight: 20,
-    rowsPerPage: 17,
-    colWidths: [2.2, 5.1, 15.4, 3.1, 6.0, 6.6, 7.2, 7.2, 7.2, 5.1, 5.1, 3.1, 7.6, 7.6, 6.2],
-    totalFontSize: 9.0,
-    totalRowHeight: 20,
-    ttdFontSize: 9.0,
-    ttdRowHeight: 38
-  };
+  function createDefaultProfile() {
+    return {
+      forceAllBold: true,
+      forceAllNormal: false,
+      sectionBold: {
+        header: true,
+        tableHead: true,
+        tableBody: true,
+        tableFoot: true
+      },
+      fontFamily: 'Inter',
+      marginTop: 5,
+      marginBottom: 5,
+      marginLeft: 5,
+      marginRight: 5,
+      printScalePercent: 100,
+      pageFollowPaperDropdown: true,
+      pageCleanMode: true,
+      previewMatchPaperRatio: true,
+      previewShowSafeGuide: false,
+      showOverflowWarning: true,
+      titleFontSize: 14,
+      titleHeight: 20,
+      titleMarginBottomPx: 6,
+      infoFontSize: 9.5,
+      infoRowHeight: 16,
+      infoMarginBottomPx: 6,
+      showAdminRow: true,
+      infoColWidths: [6, 24, 10, 18, 6, 10, 8, 18],
+      thFontSize: 8.5,
+      thHeight: 22,
+      tdFontSize: 9.0,
+      tdRowHeight: 20,
+      rowsPerPage: 17,
+      autoFitToRowsPerPage: false,
+      showRpPrefixInLht: false,
+      noWrapCustomerName: false,
+      colWidths: [2.2, 5.1, 15.4, 3.1, 6.0, 6.6, 7.2, 7.2, 7.2, 5.1, 5.1, 3.1, 7.6, 7.6, 6.2],
+      totalFontSize: 9.0,
+      totalRowHeight: 20,
+      ttdFontSize: 9.0,
+      ttdRowHeight: 38,
+      multiPageFooterMode: 'every_page',
+      showPageNumber: false,
+      pageNumberPosition: 'bottom_right',
+      pageNumberFormat: 'Hal. {page} / {pages}',
+      pageNumberFontSizePt: 7,
+      browserCellPadV: 2,
+      browserCellPadH: 3,
+      browserLineHeight: 1.15,
+      browserBorderWidth: 1,
+      browserTableValign: 'middle',
+      pdfTitleTopOffset: 6,
+      pdfHeaderGapBase: 7,
+      pdfInfoRowGapBase: 4.5,
+      pdfTableStartGap: 3,
+      pdfCellPadding: 1.1,
+      pdfLineWidth: 0.2,
+      pdfTableValign: 'middle',
+      pdfRepeatHeaderOnSplit: true,
+      pdfTitleFontBasePt: 13,
+      pdfInfoFontBasePt: 8.5,
+      pdfThFontBasePt: 7.8,
+      pdfTdFontBasePt: 7.8,
+      pdfTotalFontBasePt: 7.8,
+      pdfTtdFontBasePt: 7.8,
+      pdfThHeightBaseMm: 5.8,
+      pdfTdHeightBaseMm: 5.2,
+      pdfTotalHeightBaseMm: 5.5,
+      pdfTtdHeightBaseMm: 12,
+      borderColor: '#000000',
+      textColor: '#000000',
+      tableHeadBgColor: '#ffffff',
+      titlePrefix: 'LAPORAN HASIL TAGIHAN DEPO',
+      labelNama: 'Nama',
+      labelPerusahaan: 'Perusahaan',
+      labelDivisi: 'Divisi',
+      labelTanggal: 'Tanggal',
+      labelAdmin: 'Di input oleh',
+      labelTotalTagihan: 'TOTAL TAGIHAN',
+      labelTotalBayar: 'TOTAL BAYAR',
+      labelTtdLeft: 'TTD SALES & COLLECTOR',
+      labelTtdRight: 'TGL & TTD ADMIN'
+    };
+  }
 
-  let advanceConfig = JSON.parse(JSON.stringify(DEFAULT_ADVANCE_CONFIG));
+  function createDefaultSettings() {
+    return {
+      version: 2,
+      activePaper: 'letter',
+      global: {
+        dynamicAgeByDate: false,
+        sortMode: 'nama_az',
+        showPrintTips: true
+      },
+      profiles: {
+        letter: createDefaultProfile(),
+        a4: createDefaultProfile()
+      }
+    };
+  }
+
+  let advanceSettings = createDefaultSettings();
+
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function normalizePaperKey(val) {
+    return safeStr(val).trim().toLowerCase() === 'a4' ? 'a4' : 'letter';
+  }
+
+  function getPaperSpec(paperKey) {
+    return PAPER_SPECS[normalizePaperKey(paperKey)] || PAPER_SPECS.letter;
+  }
+
+  function getActiveProfile() {
+    const key = normalizePaperKey(advanceSettings.activePaper);
+    if (!advanceSettings.profiles[key]) {
+      advanceSettings.profiles[key] = createDefaultProfile();
+    }
+    return advanceSettings.profiles[key];
+  }
 
   function refreshLucideIcons() {
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -204,18 +285,34 @@
 
   function safeNum(val, fallback) {
     const n = Number(val);
-    return (!isNaN(n) && n > 0) ? n : fallback;
+    return (!isNaN(n) && isFinite(n) && n > 0) ? n : fallback;
+  }
+
+  function clampNum(val, min, max, fallback) {
+    if (val === '' || val === null || val === undefined) return fallback;
+    const n = Number(val);
+    if (isNaN(n) || !isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function hexToRgb(hex) {
+    const clean = safeStr(hex || '#000000').replace('#', '').trim();
+    const full = clean.length === 3
+      ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
+      : clean.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    if (!isFinite(num)) return [0, 0, 0];
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
   }
 
   function applyCompanyTheme(companyName) {
     const normalized = safeStr(companyName).trim().toUpperCase();
-    const isSbb = normalized === 'SBB' || normalized.indexOf('SBB') !== -1;
+    const isSbb = normalized === 'SBB' || normalized.indexOf('SBB') !== -1 || normalized.indexOf('SURYA BARU') !== -1;
     document.body.classList.toggle('theme-sbb', isSbb);
   }
 
   function positionFloatingMenu(wrap, trigger, menu, estimatedHeight, fallbackMinWidth) {
     if (!wrap || !trigger || !menu) return;
-
     wrap.classList.remove('is-dropup', 'is-align-right');
 
     const rect = trigger.getBoundingClientRect();
@@ -342,9 +439,7 @@
 
     options.forEach(function(opt) {
       const isSelected = opt.value === selectEl.value;
-      if (isSelected) {
-        selectedText = opt.textContent;
-      }
+      if (isSelected) selectedText = opt.textContent;
 
       const subText = opt.getAttribute('data-sub') || '';
       const btn = document.createElement('button');
@@ -354,13 +449,13 @@
       btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       btn.setAttribute('data-value', opt.value);
 
-      const contentHtml = '<span class="cselect-option-content">' +
-        '<span class="cselect-option-main">' + escapeHtml(opt.textContent) + '</span>' +
-        (subText ? '<span class="cselect-option-sub">' + escapeHtml(subText) + '</span>' : '') +
-      '</span>' +
-      '<span class="cselect-option-check"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>';
+      btn.innerHTML =
+        '<span class="cselect-option-content">' +
+          '<span class="cselect-option-main">' + escapeHtml(opt.textContent) + '</span>' +
+          (subText ? '<span class="cselect-option-sub">' + escapeHtml(subText) + '</span>' : '') +
+        '</span>' +
+        '<span class="cselect-option-check"><i data-lucide="check" class="w-3.5 h-3.5"></i></span>';
 
-      btn.innerHTML = contentHtml;
       btn.onclick = function(e) {
         e.stopPropagation();
         selectCustomOption(instance, opt.value);
@@ -385,19 +480,13 @@
     }
 
     const sizeAttr = selectEl.getAttribute('data-cselect-size');
-    if (sizeAttr) {
-      wrap.classList.add('cselect-size-' + sizeAttr);
-    }
+    if (sizeAttr) wrap.classList.add('cselect-size-' + sizeAttr);
 
     const accentAttr = selectEl.getAttribute('data-cselect-accent');
-    if (accentAttr) {
-      wrap.classList.add('cselect-accent-' + accentAttr);
-    }
+    if (accentAttr) wrap.classList.add('cselect-accent-' + accentAttr);
 
     const minW = selectEl.getAttribute('data-cselect-minw');
-    if (minW) {
-      wrap.style.minWidth = minW;
-    }
+    if (minW) wrap.style.minWidth = minW;
 
     selectEl.parentNode.insertBefore(wrap, selectEl);
     wrap.appendChild(selectEl);
@@ -488,8 +577,7 @@
 
   function initAllCustomSelects() {
     bindCustomSelectGlobalEvents();
-    const selects = document.querySelectorAll('select.cselect-native');
-    selects.forEach(function(selectEl) {
+    document.querySelectorAll('select.cselect-native').forEach(function(selectEl) {
       initCustomSelect(selectEl);
     });
   }
@@ -501,8 +589,7 @@
       initCustomSelect(selectEl);
       return;
     }
-    const instance = customSelectRegistry.get(selectEl);
-    buildCustomSelectOptions(instance);
+    buildCustomSelectOptions(customSelectRegistry.get(selectEl));
   }
 
   function showNotification(message, type, customTitle, durationMs) {
@@ -547,9 +634,7 @@
       }, 200);
     }
 
-    if (closeBtn) {
-      closeBtn.onclick = dismissToast;
-    }
+    if (closeBtn) closeBtn.onclick = dismissToast;
 
     container.appendChild(toast);
     refreshLucideIcons();
@@ -558,20 +643,30 @@
 
   function showConfirmModal(options, onConfirm) {
     const backdrop = document.getElementById('confirmModalBackdrop');
+    const header = document.getElementById('confirmModalHeader');
     const titleEl = document.getElementById('confirmModalTitle');
     const msgEl = document.getElementById('confirmModalMessage');
     const iconEl = document.getElementById('confirmModalIcon');
     const btnCancel = document.getElementById('confirmModalBtnCancel');
     const btnOk = document.getElementById('confirmModalBtnOk');
 
-    if (!backdrop) return;
+    if (!backdrop || !btnOk || !btnCancel) {
+      if (window.confirm((options && options.message) ? options.message : 'Lanjutkan?')) {
+        if (typeof onConfirm === 'function') onConfirm();
+      }
+      return;
+    }
 
     const iconName = (options && options.icon) ? options.icon : 'alert-triangle';
-
-    titleEl.textContent = (options && options.title) ? options.title : 'Konfirmasi Tindakan';
-    msgEl.textContent = (options && options.message) ? options.message : 'Apakah Anda yakin ingin melanjutkan?';
-    iconEl.innerHTML = '<i data-lucide="' + escapeHtml(iconName) + '" class="w-4 h-4"></i>';
+    if (titleEl) titleEl.textContent = (options && options.title) ? options.title : 'Konfirmasi Tindakan';
+    if (msgEl) msgEl.textContent = (options && options.message) ? options.message : 'Apakah Anda yakin ingin melanjutkan?';
+    if (iconEl) iconEl.innerHTML = '<i data-lucide="' + escapeHtml(iconName) + '" class="w-4 h-4"></i>';
     btnOk.textContent = (options && options.confirmText) ? options.confirmText : 'Ya, Lanjutkan';
+
+    if (header) {
+      header.className = (document.body.classList.contains('theme-sbb') ? 'bg-red-800' : 'bg-blue-900') +
+        ' text-white px-5 py-3.5 flex items-center gap-2.5 transition-colors';
+    }
 
     refreshLucideIcons();
 
@@ -579,9 +674,13 @@
       backdrop.classList.add('hidden');
       btnCancel.onclick = null;
       btnOk.onclick = null;
+      backdrop.onclick = null;
     }
 
     btnCancel.onclick = closeModal;
+    backdrop.onclick = function(e) {
+      if (e.target === backdrop) closeModal();
+    };
     btnOk.onclick = function() {
       closeModal();
       if (typeof onConfirm === 'function') onConfirm();
@@ -675,12 +774,22 @@
     return null;
   }
 
+  function formatRupiah(num) {
+    if (isNaN(num) || num === null || num === undefined) return '0';
+    return Math.round(Number(num)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function formatAmountForLht(num) {
+    const formatted = formatRupiah(num);
+    return getActiveProfile().showRpPrefixInLht ? ('Rp ' + formatted) : formatted;
+  }
+
   function formatManualAmountDisplay(val) {
     const str = safeStr(val).trim();
     if (!str) return '';
     const parsed = parseManualAmount(str);
     if (parsed !== null) {
-      return formatRupiah(parsed);
+      return formatAmountForLht(parsed);
     }
     return str;
   }
@@ -821,28 +930,61 @@
     return raw.replace(/\u00a0/g, ' ').replace(/\r\n/g, '\n').replace(/\n+$/, '').trim();
   }
 
-  function updatePageFooterTotals(pageIdx) {
-    const pageDiv = document.querySelector('#pdfPrintArea .pdf-page[data-page-idx="' + pageIdx + '"]');
-    if (!pageDiv) return;
-    const rowsPerPage = getRowsPerPage();
-    const pageItems = currentActiveItems.slice(pageIdx * rowsPerPage, pageIdx * rowsPerPage + rowsPerPage);
-    let totalNilai = 0;
-    let totalTerbayar = 0;
-    let totalTerhutang = 0;
-
-    pageItems.forEach(function(item) {
-      totalNilai += getNumericContribution(item, 'nilaiFaktur');
-      totalTerbayar += getNumericContribution(item, 'terbayar');
-      totalTerhutang += getNumericContribution(item, 'sisaPiutang');
+  function computeTotalsForItems(list) {
+    let nilai = 0;
+    let terbayar = 0;
+    let terhutang = 0;
+    list.forEach(function(item) {
+      nilai += getNumericContribution(item, 'nilaiFaktur');
+      terbayar += getNumericContribution(item, 'terbayar');
+      terhutang += getNumericContribution(item, 'sisaPiutang');
     });
+    return { nilai: nilai, terbayar: terbayar, terhutang: terhutang };
+  }
 
-    const elNilai = pageDiv.querySelector('.lht-total-nilai');
-    const elTerbayar = pageDiv.querySelector('.lht-total-terbayar');
-    const elTerhutang = pageDiv.querySelector('.lht-total-terhutang');
+  function updatePageFooterTotals(pageIdx) {
+    const profile = getActiveProfile();
+    const rowsPerPage = getRowsPerPage();
+    const footerMode = profile.multiPageFooterMode || 'every_page';
+    const grand = computeTotalsForItems(currentActiveItems);
+    const totalPages = Math.max(1, Math.ceil(currentActiveItems.length / rowsPerPage));
 
-    if (elNilai) elNilai.textContent = formatRupiah(totalNilai);
-    if (elTerbayar) elTerbayar.textContent = formatRupiah(totalTerbayar);
-    if (elTerhutang) elTerhutang.textContent = formatRupiah(totalTerhutang);
+    if (footerMode === 'last_page_only') {
+      const lastPage = document.querySelector('#pdfPrintArea .pdf-page[data-page-idx="' + (totalPages - 1) + '"]');
+      if (lastPage) {
+        const elN = lastPage.querySelector('.lht-total-nilai');
+        const elB = lastPage.querySelector('.lht-total-terbayar');
+        const elH = lastPage.querySelector('.lht-total-terhutang');
+        if (elN) elN.textContent = formatAmountForLht(grand.nilai);
+        if (elB) elB.textContent = formatAmountForLht(grand.terbayar);
+        if (elH) elH.textContent = formatAmountForLht(grand.terhutang);
+      }
+      return;
+    }
+
+    const pageDiv = document.querySelector('#pdfPrintArea .pdf-page[data-page-idx="' + pageIdx + '"]');
+    if (pageDiv) {
+      const pageItems = currentActiveItems.slice(pageIdx * rowsPerPage, pageIdx * rowsPerPage + rowsPerPage);
+      const pageTot = computeTotalsForItems(pageItems);
+      const elN = pageDiv.querySelector('.lht-total-nilai');
+      const elB = pageDiv.querySelector('.lht-total-terbayar');
+      const elH = pageDiv.querySelector('.lht-total-terhutang');
+      if (elN) elN.textContent = formatAmountForLht(pageTot.nilai);
+      if (elB) elB.textContent = formatAmountForLht(pageTot.terbayar);
+      if (elH) elH.textContent = formatAmountForLht(pageTot.terhutang);
+    }
+
+    if (footerMode === 'every_page_with_grand_last') {
+      const lastPage = document.querySelector('#pdfPrintArea .pdf-page[data-page-idx="' + (totalPages - 1) + '"]');
+      if (lastPage) {
+        const gN = lastPage.querySelector('.lht-grand-nilai');
+        const gB = lastPage.querySelector('.lht-grand-terbayar');
+        const gH = lastPage.querySelector('.lht-grand-terhutang');
+        if (gN) gN.textContent = formatAmountForLht(grand.nilai);
+        if (gB) gB.textContent = formatAmountForLht(grand.terbayar);
+        if (gH) gH.textContent = formatAmountForLht(grand.terhutang);
+      }
+    }
   }
 
   function bindEmptyRowCellEvents(container) {
@@ -864,6 +1006,7 @@
             if (!isNaN(pIdx)) updatePageFooterTotals(pIdx);
           }
         }
+        scheduleOverflowCheck();
       });
 
       el.addEventListener('keydown', function(e) {
@@ -908,11 +1051,11 @@
             if (!isNaN(pIdx)) updatePageFooterTotals(pIdx);
           }
         }
+        scheduleOverflowCheck();
       });
     });
 
-    const actionHosts = container.querySelectorAll('td.lht-empty-action-host');
-    actionHosts.forEach(function(td) {
+    container.querySelectorAll('td.lht-empty-action-host').forEach(function(td) {
       td.addEventListener('click', function(e) {
         if (e.target === td) {
           const inner = td.querySelector('.lht-empty-cell-inner[contenteditable="true"]');
@@ -927,10 +1070,8 @@
   }
 
   function getSelectedFontInfo() {
-    const key = safeStr(advanceConfig.fontFamily);
-    if (FONT_OPTIONS_MAP[key]) {
-      return FONT_OPTIONS_MAP[key];
-    }
+    const key = safeStr(getActiveProfile().fontFamily);
+    if (FONT_OPTIONS_MAP[key]) return FONT_OPTIONS_MAP[key];
     return FONT_OPTIONS_MAP['Inter'];
   }
 
@@ -983,8 +1124,13 @@
     return 99999999;
   }
 
+  function getRowsPerPage() {
+    const raw = parseInt(getActiveProfile().rowsPerPage, 10);
+    return (!isNaN(raw) && raw >= 1) ? raw : 17;
+  }
+
   function syncSortModeBadges() {
-    const modeKey = SORT_MODE_LABELS[advanceConfig.sortMode] ? advanceConfig.sortMode : 'nama_az';
+    const modeKey = SORT_MODE_LABELS[advanceSettings.global.sortMode] ? advanceSettings.global.sortMode : 'nama_az';
     const info = SORT_MODE_LABELS[modeKey];
 
     const headerBadgeText = document.getElementById('badgeModeSortirText');
@@ -996,11 +1142,6 @@
     if (tableTitle) tableTitle.textContent = info.tableTitle;
   }
 
-  function getRowsPerPage() {
-    const raw = parseInt(advanceConfig.rowsPerPage, 10);
-    return (!isNaN(raw) && raw >= 1) ? raw : DEFAULT_ADVANCE_CONFIG.rowsPerPage;
-  }
-
   function syncPreviewTitle() {
     const titleEl = document.getElementById('previewSectionTitle');
     if (titleEl) {
@@ -1008,8 +1149,36 @@
     }
   }
 
+  function syncStatusBadgesAndWarnings() {
+    const p = getActiveProfile();
+    const g = advanceSettings.global;
+    const spec = getPaperSpec(advanceSettings.activePaper);
+
+    const warn = document.getElementById('adv_unprintableWarning');
+    if (warn) {
+      const tooThin = p.marginTop < 3 || p.marginBottom < 3 || p.marginLeft < 3 || p.marginRight < 3;
+      warn.classList.toggle('hidden', !tooThin);
+    }
+
+    const tips = document.getElementById('printTipsBanner');
+    if (tips) {
+      tips.classList.toggle('hidden', !g.showPrintTips);
+    }
+
+    const meta = document.getElementById('previewPaperMetaBadge');
+    if (meta) {
+      meta.textContent = spec.label + ' ' + spec.w + 'x' + spec.h + 'mm | M:' +
+        p.marginTop + '/' + p.marginRight + '/' + p.marginBottom + '/' + p.marginLeft +
+        'mm | Skala ' + p.printScalePercent + '%' +
+        (p.pageCleanMode ? ' | Bersih' : '');
+    }
+
+    syncSortModeBadges();
+    syncPreviewTitle();
+  }
+
   function recalculateItemsUmur() {
-    const useDynamicDate = Boolean(advanceConfig.dynamicAgeByDate);
+    const useDynamicDate = Boolean(advanceSettings.global.dynamicAgeByDate);
     const selectedDateStr = document.getElementById('confTanggal') ? document.getElementById('confTanggal').value : '';
     const targetDate = parseYMDToMidnightDate(selectedDateStr);
 
@@ -1057,7 +1226,7 @@
 
   function sortItemsByCustomerAZ(itemsArray) {
     if (!Array.isArray(itemsArray)) return [];
-    const activeMode = (advanceConfig && advanceConfig.sortMode) ? advanceConfig.sortMode : 'nama_az';
+    const activeMode = advanceSettings.global.sortMode || 'nama_az';
 
     return itemsArray.slice().sort(function(a, b) {
       if (a.isRowEmpty && !b.isRowEmpty) return 1;
@@ -1116,44 +1285,6 @@
     });
   }
 
-  window.onload = function() {
-    const todayInput = document.getElementById('confTanggal');
-    if (todayInput) {
-      const now = new Date();
-      const yyyy = now.getFullYear();
-      const mm = ('0' + (now.getMonth() + 1)).slice(-2);
-      const dd = ('0' + now.getDate()).slice(-2);
-      todayInput.value = yyyy + '-' + mm + '-' + dd;
-    }
-    initAllCustomSelects();
-    syncSmartFillWeekUI();
-    syncSmartFillDayUI();
-    syncSellerFilterUI();
-    loadAdvanceFromStorage();
-    buildAdvanceInputsUI();
-    syncAdvanceConfigToUI();
-    refreshLucideIcons();
-    loadConfData();
-    loadPiutangData();
-  };
-
-  function toggleAdvancePanel() {
-    const panel = document.getElementById('advanceSettingsPanel');
-    panel.classList.toggle('hidden');
-  }
-
-  function loadAdvanceFromStorage() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_ADVANCE);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        advanceConfig = mergeAdvanceConfig(DEFAULT_ADVANCE_CONFIG, parsed);
-      }
-    } catch (e) {
-      console.warn('Gagal memuat pengaturan dari localStorage:', e);
-    }
-  }
-
   function getNormalizedSectionBold(cfg) {
     const raw = (cfg && cfg.sectionBold && typeof cfg.sectionBold === 'object') ? cfg.sectionBold : null;
     if (raw) {
@@ -1176,34 +1307,65 @@
   function syncMasterFlagsFromSections(cfg) {
     const sb = getNormalizedSectionBold(cfg);
     cfg.sectionBold = sb;
-    const allBold = SECTION_WEIGHT_KEYS.every(function(k) { return sb[k] === true; });
-    const allNormal = SECTION_WEIGHT_KEYS.every(function(k) { return sb[k] === false; });
-    cfg.forceAllBold = allBold;
-    cfg.forceAllNormal = allNormal;
+    cfg.forceAllBold = SECTION_WEIGHT_KEYS.every(function(k) { return sb[k] === true; });
+    cfg.forceAllNormal = SECTION_WEIGHT_KEYS.every(function(k) { return sb[k] === false; });
   }
 
-  function mergeAdvanceConfig(defaults, source) {
-    const result = JSON.parse(JSON.stringify(defaults));
+  function mergeProfile(source, fromLegacyV1) {
+    const defaults = createDefaultProfile();
+    const result = deepClone(defaults);
     if (!source || typeof source !== 'object') return result;
+
+    const zeroAllowedKeys = {
+      marginTop: [0, 40],
+      marginBottom: [0, 40],
+      marginLeft: [0, 40],
+      marginRight: [0, 40],
+      titleMarginBottomPx: [0, 30],
+      infoMarginBottomPx: [0, 30],
+      browserCellPadV: [0, 12],
+      browserCellPadH: [0, 12],
+      browserBorderWidth: [0, 4],
+      pdfTitleTopOffset: [0, 30]
+    };
 
     Object.keys(defaults).forEach(function(key) {
       if (key === 'sectionBold') return;
-      if (source[key] !== undefined) {
-        if (Array.isArray(defaults[key])) {
-          if (Array.isArray(source[key]) && source[key].length === defaults[key].length) {
-            result[key] = source[key].map(function(v, i) {
-              return safeNum(v, defaults[key][i]);
-            });
-          }
-        } else if (typeof defaults[key] === 'boolean') {
-          result[key] = (source[key] === true || source[key] === 'true');
-        } else if (typeof defaults[key] === 'number') {
-          result[key] = safeNum(source[key], defaults[key]);
-        } else {
-          result[key] = safeStr(source[key]);
+      if (source[key] === undefined || source[key] === null) return;
+
+      if (Array.isArray(defaults[key])) {
+        if (Array.isArray(source[key]) && source[key].length === defaults[key].length) {
+          result[key] = source[key].map(function(v, i) {
+            return safeNum(v, defaults[key][i]);
+          });
         }
+      } else if (typeof defaults[key] === 'boolean') {
+        result[key] = (source[key] === true || source[key] === 'true');
+      } else if (typeof defaults[key] === 'number') {
+        if (zeroAllowedKeys[key]) {
+          result[key] = clampNum(source[key], zeroAllowedKeys[key][0], zeroAllowedKeys[key][1], defaults[key]);
+        } else {
+          result[key] = safeNum(source[key], defaults[key]);
+        }
+      } else {
+        result[key] = safeStr(source[key]);
       }
     });
+
+    if (fromLegacyV1) {
+      result.pdfTitleFontBasePt = Number(((result.titleFontSize / 14) * 13).toFixed(2));
+      result.pdfInfoFontBasePt = Number(((result.infoFontSize / 9.5) * 8.5).toFixed(2));
+      result.pdfThFontBasePt = Number(((result.thFontSize / 8.5) * 7.8).toFixed(2));
+      result.pdfTdFontBasePt = Number(((result.tdFontSize / 9.0) * 7.8).toFixed(2));
+      result.pdfTotalFontBasePt = Number(((result.totalFontSize / 9.0) * 7.8).toFixed(2));
+      result.pdfTtdFontBasePt = Number(((result.ttdFontSize / 9.0) * 7.8).toFixed(2));
+      result.pdfThHeightBaseMm = Number(((result.thHeight / 22) * 5.8).toFixed(2));
+      result.pdfTdHeightBaseMm = Number(((result.tdRowHeight / 20) * 5.2).toFixed(2));
+      result.pdfTotalHeightBaseMm = Number(((result.totalRowHeight / 20) * 5.5).toFixed(2));
+      result.pdfTtdHeightBaseMm = Number(((result.ttdRowHeight / 38) * 12).toFixed(2));
+      result.pdfHeaderGapBase = Number(((result.titleHeight / 20) * 7).toFixed(2));
+      result.pdfInfoRowGapBase = Number(((result.infoRowHeight / 16) * 4.5).toFixed(2));
+    }
 
     if (source.sectionBold && typeof source.sectionBold === 'object') {
       SECTION_WEIGHT_KEYS.forEach(function(key) {
@@ -1211,7 +1373,13 @@
           result.sectionBold[key] = (source.sectionBold[key] === true || source.sectionBold[key] === 'true');
         }
       });
-    } else if (result.forceAllNormal && (source.forceAllBold === undefined || !source.forceAllBold)) {
+    } else if (source.sectionWeights && typeof source.sectionWeights === 'object') {
+      SECTION_WEIGHT_KEYS.forEach(function(key) {
+        if (source.sectionWeights[key] !== undefined) {
+          result.sectionBold[key] = (source.sectionWeights[key] === true || source.sectionWeights[key] === 'true');
+        }
+      });
+    } else if (result.forceAllNormal && !result.forceAllBold) {
       result.sectionBold = { header: false, tableHead: false, tableBody: false, tableFoot: false };
     } else if (result.forceAllBold) {
       result.sectionBold = { header: true, tableHead: true, tableBody: true, tableFoot: true };
@@ -1224,43 +1392,94 @@
     if (!FONT_OPTIONS_MAP[result.fontFamily]) {
       result.fontFamily = defaults.fontFamily;
     }
-    if (!SORT_MODE_LABELS[result.sortMode]) {
-      result.sortMode = defaults.sortMode;
-    }
     result.rowsPerPage = Math.max(1, Math.floor(safeNum(result.rowsPerPage, defaults.rowsPerPage)));
+    result.printScalePercent = clampNum(result.printScalePercent, 50, 150, 100);
     return result;
+  }
+
+  function loadAdvanceFromStorage() {
+    const def = createDefaultSettings();
+    try {
+      const savedV2 = localStorage.getItem(STORAGE_KEY_ADVANCE_V2);
+      if (savedV2) {
+        const parsed = JSON.parse(savedV2);
+        if (parsed && parsed.version === 2 && parsed.profiles) {
+          def.activePaper = normalizePaperKey(parsed.activePaper);
+          def.global.dynamicAgeByDate = Boolean(parsed.global && parsed.global.dynamicAgeByDate);
+          const sm = parsed.global && parsed.global.sortMode ? parsed.global.sortMode : 'nama_az';
+          def.global.sortMode = SORT_MODE_LABELS[sm] ? sm : 'nama_az';
+          def.global.showPrintTips = !(parsed.global && parsed.global.showPrintTips === false);
+          def.profiles.letter = mergeProfile(parsed.profiles.letter, false);
+          def.profiles.a4 = mergeProfile(parsed.profiles.a4, false);
+          advanceSettings = def;
+          return;
+        }
+      }
+
+      const savedV1 = localStorage.getItem(STORAGE_KEY_ADVANCE_LEGACY);
+      if (savedV1) {
+        const legacy = JSON.parse(savedV1);
+        if (legacy && typeof legacy === 'object') {
+          const migrated = mergeProfile(legacy, true);
+          def.activePaper = normalizePaperKey(legacy.paperSize);
+          def.global.dynamicAgeByDate = Boolean(legacy.dynamicAgeByDate);
+          def.global.sortMode = SORT_MODE_LABELS[legacy.sortMode] ? legacy.sortMode : 'nama_az';
+          def.profiles.letter = deepClone(migrated);
+          def.profiles.a4 = deepClone(migrated);
+          advanceSettings = def;
+          persistAdvanceConfig();
+          return;
+        }
+      }
+    } catch (e) {
+      advanceSettings = def;
+    }
+    advanceSettings = def;
+  }
+
+  function persistAdvanceConfig() {
+    try {
+      localStorage.setItem(STORAGE_KEY_ADVANCE_V2, JSON.stringify(advanceSettings));
+    } catch (e) {
+      showNotification('Gagal menyimpan pengaturan ke browser.', 'warning', 'Penyimpanan Browser');
+    }
   }
 
   function buildAdvanceInputsUI() {
     const infoContainer = document.getElementById('adv_infoColsContainer');
-    infoContainer.innerHTML = '';
-    INFO_COL_LABELS.forEach(function(label, idx) {
-      const div = document.createElement('div');
-      div.innerHTML = '<label class="block text-[10px] text-gray-600 truncate" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</label>' +
-        '<input type="number" step="0.5" id="adv_infoCol_' + idx + '" onchange="saveAdvanceFromUI()" class="w-full border rounded p-1 font-mono text-xs">';
-      infoContainer.appendChild(div);
-    });
+    if (infoContainer) {
+      infoContainer.innerHTML = '';
+      INFO_COL_LABELS.forEach(function(label, idx) {
+        const div = document.createElement('div');
+        div.innerHTML = '<label for="adv_infoCol_' + idx + '" class="block text-[10px] font-semibold text-gray-600 truncate mb-0.5" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</label>' +
+          '<input type="number" step="0.5" min="0.5" max="100" id="adv_infoCol_' + idx + '" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1 font-mono text-xs bg-white">';
+        infoContainer.appendChild(div);
+      });
+    }
 
     const dataContainer = document.getElementById('adv_dataColsContainer');
-    dataContainer.innerHTML = '';
-    DATA_COL_LABELS.forEach(function(label, idx) {
-      const div = document.createElement('div');
-      div.innerHTML = '<label class="block text-[10px] text-gray-600 truncate" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</label>' +
-        '<input type="number" step="0.1" id="adv_dataCol_' + idx + '" onchange="saveAdvanceFromUI()" class="w-full border rounded p-1 font-mono text-xs">';
-      dataContainer.appendChild(div);
-    });
+    if (dataContainer) {
+      dataContainer.innerHTML = '';
+      DATA_COL_LABELS.forEach(function(label, idx) {
+        const div = document.createElement('div');
+        div.innerHTML = '<label for="adv_dataCol_' + idx + '" class="block text-[10px] font-semibold text-gray-600 truncate mb-0.5" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</label>' +
+          '<input type="number" step="0.1" min="0.5" max="60" id="adv_dataCol_' + idx + '" onchange="saveAdvanceFromUI()" class="w-full border rounded-lg p-1 font-mono text-xs bg-white">';
+        dataContainer.appendChild(div);
+      });
+    }
   }
 
   function syncFontWeightControlsUI() {
-    syncMasterFlagsFromSections(advanceConfig);
+    const p = getActiveProfile();
+    syncMasterFlagsFromSections(p);
 
     const boldEl = document.getElementById('forceAllBold');
     const normalEl = document.getElementById('forceAllNormal');
-    if (boldEl) boldEl.checked = Boolean(advanceConfig.forceAllBold);
-    if (normalEl) normalEl.checked = Boolean(advanceConfig.forceAllNormal);
+    if (boldEl) boldEl.checked = Boolean(p.forceAllBold);
+    if (normalEl) normalEl.checked = Boolean(p.forceAllNormal);
 
     SECTION_WEIGHT_KEYS.forEach(function(key) {
-      const isBold = Boolean(advanceConfig.sectionBold[key]);
+      const isBold = Boolean(p.sectionBold[key]);
       const btnNormal = document.getElementById('btnWeight_' + key + '_normal');
       const btnBold = document.getElementById('btnWeight_' + key + '_bold');
 
@@ -1276,80 +1495,316 @@
   }
 
   function syncAdvanceConfigToUI() {
-    document.getElementById('confPaperSize').value = advanceConfig.paperSize ? advanceConfig.paperSize : 'letter';
+    const p = getActiveProfile();
+    const g = advanceSettings.global;
+    const spec = getPaperSpec(advanceSettings.activePaper);
+    const otherKey = advanceSettings.activePaper === 'letter' ? 'a4' : 'letter';
+    const otherSpec = getPaperSpec(otherKey);
+
+    const setVal = function(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.value = val;
+    };
+    const setChk = function(id, val) {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(val);
+    };
+
+    setVal('confPaperSize', advanceSettings.activePaper);
+
+    const badge = document.getElementById('advActivePaperBadge');
+    if (badge) badge.textContent = 'Profil Aktif: ' + spec.label;
+
+    const copyBtnText = document.getElementById('textCopyOtherPaperProfile');
+    if (copyBtnText) copyBtnText.textContent = 'Salin dari ' + otherSpec.label;
+
+    const dimBadge = document.getElementById('advPaperDimBadge');
+    if (dimBadge) dimBadge.textContent = spec.w + ' x ' + spec.h + ' mm';
+
+    const autoFitBtnText = document.getElementById('textAutoFitNow');
+    if (autoFitBtnText) autoFitBtnText.textContent = 'Auto-Sesuaikan untuk ' + getRowsPerPage() + ' Baris';
+
+    setVal('adv_fontFamily', FONT_OPTIONS_MAP[p.fontFamily] ? p.fontFamily : 'Inter');
+    setVal('adv_dynamicAgeByDate', g.dynamicAgeByDate ? 'true' : 'false');
+    setVal('adv_sortMode', SORT_MODE_LABELS[g.sortMode] ? g.sortMode : 'nama_az');
+
+    setVal('adv_marginTop', p.marginTop);
+    setVal('adv_marginBottom', p.marginBottom);
+    setVal('adv_marginLeft', p.marginLeft);
+    setVal('adv_marginRight', p.marginRight);
+    setVal('adv_printScalePercent', p.printScalePercent);
+    setChk('adv_pageFollowPaperDropdown', p.pageFollowPaperDropdown);
+    setChk('adv_pageCleanMode', p.pageCleanMode);
+    setChk('adv_previewMatchPaperRatio', p.previewMatchPaperRatio);
+    setChk('adv_previewShowSafeGuide', p.previewShowSafeGuide);
+    setChk('adv_showOverflowWarning', p.showOverflowWarning);
+    setChk('adv_showPrintTips', g.showPrintTips);
+
+    setVal('adv_titleFontSize', p.titleFontSize);
+    setVal('adv_titleHeight', p.titleHeight);
+    setVal('adv_titleMarginBottomPx', p.titleMarginBottomPx);
+    setVal('adv_infoFontSize', p.infoFontSize);
+    setVal('adv_infoRowHeight', p.infoRowHeight);
+    setVal('adv_infoMarginBottomPx', p.infoMarginBottomPx);
+    setChk('adv_showAdminRow', p.showAdminRow);
+    p.infoColWidths.forEach(function(val, idx) { setVal('adv_infoCol_' + idx, val); });
+
+    setVal('adv_thFontSize', p.thFontSize);
+    setVal('adv_thHeight', p.thHeight);
+    setVal('adv_tdFontSize', p.tdFontSize);
+    setVal('adv_tdRowHeight', p.tdRowHeight);
+    setVal('adv_rowsPerPage', getRowsPerPage());
+    setChk('adv_autoFitToRowsPerPage', p.autoFitToRowsPerPage);
+    setChk('adv_showRpPrefixInLht', p.showRpPrefixInLht);
+    setChk('adv_noWrapCustomerName', p.noWrapCustomerName);
+    p.colWidths.forEach(function(val, idx) { setVal('adv_dataCol_' + idx, val); });
+
+    setVal('adv_totalFontSize', p.totalFontSize);
+    setVal('adv_totalRowHeight', p.totalRowHeight);
+    setVal('adv_ttdFontSize', p.ttdFontSize);
+    setVal('adv_ttdRowHeight', p.ttdRowHeight);
+    setVal('adv_multiPageFooterMode', p.multiPageFooterMode);
+    setChk('adv_showPageNumber', p.showPageNumber);
+    setVal('adv_pageNumberPosition', p.pageNumberPosition);
+    setVal('adv_pageNumberFormat', p.pageNumberFormat);
+    setVal('adv_pageNumberFontSizePt', p.pageNumberFontSizePt);
+
+    setVal('adv_browserCellPadV', p.browserCellPadV);
+    setVal('adv_browserCellPadH', p.browserCellPadH);
+    setVal('adv_browserLineHeight', p.browserLineHeight);
+    setVal('adv_browserBorderWidth', p.browserBorderWidth);
+    setVal('adv_browserTableValign', p.browserTableValign);
+
+    setVal('adv_pdfTitleTopOffset', p.pdfTitleTopOffset);
+    setVal('adv_pdfHeaderGapBase', p.pdfHeaderGapBase);
+    setVal('adv_pdfInfoRowGapBase', p.pdfInfoRowGapBase);
+    setVal('adv_pdfTableStartGap', p.pdfTableStartGap);
+    setVal('adv_pdfCellPadding', p.pdfCellPadding);
+    setVal('adv_pdfLineWidth', p.pdfLineWidth);
+    setVal('adv_pdfTableValign', p.pdfTableValign);
+    setChk('adv_pdfRepeatHeaderOnSplit', p.pdfRepeatHeaderOnSplit);
+
+    setVal('adv_pdfTitleFontBasePt', p.pdfTitleFontBasePt);
+    setVal('adv_pdfInfoFontBasePt', p.pdfInfoFontBasePt);
+    setVal('adv_pdfThFontBasePt', p.pdfThFontBasePt);
+    setVal('adv_pdfTdFontBasePt', p.pdfTdFontBasePt);
+    setVal('adv_pdfTotalFontBasePt', p.pdfTotalFontBasePt);
+    setVal('adv_pdfTtdFontBasePt', p.pdfTtdFontBasePt);
+    setVal('adv_pdfThHeightBaseMm', p.pdfThHeightBaseMm);
+    setVal('adv_pdfTdHeightBaseMm', p.pdfTdHeightBaseMm);
+    setVal('adv_pdfTotalHeightBaseMm', p.pdfTotalHeightBaseMm);
+    setVal('adv_pdfTtdHeightBaseMm', p.pdfTtdHeightBaseMm);
+
+    setVal('adv_borderColor', p.borderColor);
+    setVal('adv_textColor', p.textColor);
+    setVal('adv_tableHeadBgColor', p.tableHeadBgColor);
+
+    setVal('adv_titlePrefix', p.titlePrefix);
+    setVal('adv_labelNama', p.labelNama);
+    setVal('adv_labelPerusahaan', p.labelPerusahaan);
+    setVal('adv_labelDivisi', p.labelDivisi);
+    setVal('adv_labelTanggal', p.labelTanggal);
+    setVal('adv_labelAdmin', p.labelAdmin);
+    setVal('adv_labelTotalTagihan', p.labelTotalTagihan);
+    setVal('adv_labelTotalBayar', p.labelTotalBayar);
+    setVal('adv_labelTtdLeft', p.labelTtdLeft);
+    setVal('adv_labelTtdRight', p.labelTtdRight);
+
     syncFontWeightControlsUI();
+    syncStatusBadgesAndWarnings();
 
-    const fontSelect = document.getElementById('adv_fontFamily');
-    if (fontSelect) {
-      fontSelect.value = FONT_OPTIONS_MAP[advanceConfig.fontFamily] ? advanceConfig.fontFamily : 'Inter';
-    }
+    ['confPaperSize', 'adv_fontFamily', 'adv_dynamicAgeByDate', 'adv_sortMode',
+      'adv_multiPageFooterMode', 'adv_pageNumberPosition', 'adv_browserTableValign', 'adv_pdfTableValign']
+      .forEach(function(id) { syncCustomSelect(id); });
+  }
 
-    const ageModeSelect = document.getElementById('adv_dynamicAgeByDate');
-    if (ageModeSelect) {
-      ageModeSelect.value = advanceConfig.dynamicAgeByDate ? 'true' : 'false';
-    }
+  function readAdvanceProfileFromDOM(existing) {
+    const p = deepClone(existing);
+    const getVal = function(id, fb) {
+      const el = document.getElementById(id);
+      return el ? el.value : fb;
+    };
+    const getNum = function(id, min, max, fb) {
+      const el = document.getElementById(id);
+      return el ? clampNum(el.value, min, max, fb) : fb;
+    };
+    const getChk = function(id, fb) {
+      const el = document.getElementById(id);
+      return el ? el.checked : fb;
+    };
 
-    const sortModeSelect = document.getElementById('adv_sortMode');
-    if (sortModeSelect) {
-      sortModeSelect.value = SORT_MODE_LABELS[advanceConfig.sortMode] ? advanceConfig.sortMode : 'nama_az';
-    }
+    const selectedFont = safeStr(getVal('adv_fontFamily', p.fontFamily));
+    p.fontFamily = FONT_OPTIONS_MAP[selectedFont] ? selectedFont : 'Inter';
+    p.marginTop = getNum('adv_marginTop', 0, 40, p.marginTop);
+    p.marginBottom = getNum('adv_marginBottom', 0, 40, p.marginBottom);
+    p.marginLeft = getNum('adv_marginLeft', 0, 40, p.marginLeft);
+    p.marginRight = getNum('adv_marginRight', 0, 40, p.marginRight);
+    p.printScalePercent = getNum('adv_printScalePercent', 50, 150, p.printScalePercent);
+    p.pageFollowPaperDropdown = getChk('adv_pageFollowPaperDropdown', p.pageFollowPaperDropdown);
+    p.pageCleanMode = getChk('adv_pageCleanMode', p.pageCleanMode);
+    p.previewMatchPaperRatio = getChk('adv_previewMatchPaperRatio', p.previewMatchPaperRatio);
+    p.previewShowSafeGuide = getChk('adv_previewShowSafeGuide', p.previewShowSafeGuide);
+    p.showOverflowWarning = getChk('adv_showOverflowWarning', p.showOverflowWarning);
 
-    document.getElementById('adv_titleFontSize').value = advanceConfig.titleFontSize;
-    document.getElementById('adv_titleHeight').value = advanceConfig.titleHeight;
-    document.getElementById('adv_infoFontSize').value = advanceConfig.infoFontSize;
-    document.getElementById('adv_infoRowHeight').value = advanceConfig.infoRowHeight;
-
-    advanceConfig.infoColWidths.forEach(function(val, idx) {
-      const el = document.getElementById('adv_infoCol_' + idx);
-      if (el) el.value = val;
+    p.titleFontSize = getNum('adv_titleFontSize', 8, 32, p.titleFontSize);
+    p.titleHeight = getNum('adv_titleHeight', 12, 60, p.titleHeight);
+    p.titleMarginBottomPx = getNum('adv_titleMarginBottomPx', 0, 30, p.titleMarginBottomPx);
+    p.infoFontSize = getNum('adv_infoFontSize', 6, 18, p.infoFontSize);
+    p.infoRowHeight = getNum('adv_infoRowHeight', 10, 32, p.infoRowHeight);
+    p.infoMarginBottomPx = getNum('adv_infoMarginBottomPx', 0, 30, p.infoMarginBottomPx);
+    p.showAdminRow = getChk('adv_showAdminRow', p.showAdminRow);
+    p.infoColWidths = INFO_COL_LABELS.map(function(_, idx) {
+      return getNum('adv_infoCol_' + idx, 0.5, 100, p.infoColWidths[idx]);
     });
 
-    document.getElementById('adv_thFontSize').value = advanceConfig.thFontSize;
-    document.getElementById('adv_thHeight').value = advanceConfig.thHeight;
-    document.getElementById('adv_tdFontSize').value = advanceConfig.tdFontSize;
-    document.getElementById('adv_tdRowHeight').value = advanceConfig.tdRowHeight;
-
-    const rowsPerPageEl = document.getElementById('adv_rowsPerPage');
-    if (rowsPerPageEl) {
-      rowsPerPageEl.value = getRowsPerPage();
-    }
-
-    advanceConfig.colWidths.forEach(function(val, idx) {
-      const el = document.getElementById('adv_dataCol_' + idx);
-      if (el) el.value = val;
+    p.thFontSize = getNum('adv_thFontSize', 5, 16, p.thFontSize);
+    p.thHeight = getNum('adv_thHeight', 12, 55, p.thHeight);
+    p.tdFontSize = getNum('adv_tdFontSize', 5, 16, p.tdFontSize);
+    p.tdRowHeight = getNum('adv_tdRowHeight', 10, 50, p.tdRowHeight);
+    p.rowsPerPage = Math.max(1, Math.round(getNum('adv_rowsPerPage', 1, 60, p.rowsPerPage)));
+    p.autoFitToRowsPerPage = getChk('adv_autoFitToRowsPerPage', p.autoFitToRowsPerPage);
+    p.showRpPrefixInLht = getChk('adv_showRpPrefixInLht', p.showRpPrefixInLht);
+    p.noWrapCustomerName = getChk('adv_noWrapCustomerName', p.noWrapCustomerName);
+    p.colWidths = DATA_COL_LABELS.map(function(_, idx) {
+      return getNum('adv_dataCol_' + idx, 0.5, 60, p.colWidths[idx]);
     });
 
-    document.getElementById('adv_totalFontSize').value = advanceConfig.totalFontSize;
-    document.getElementById('adv_totalRowHeight').value = advanceConfig.totalRowHeight;
-    document.getElementById('adv_ttdFontSize').value = advanceConfig.ttdFontSize;
-    document.getElementById('adv_ttdRowHeight').value = advanceConfig.ttdRowHeight;
+    p.totalFontSize = getNum('adv_totalFontSize', 5, 16, p.totalFontSize);
+    p.totalRowHeight = getNum('adv_totalRowHeight', 12, 48, p.totalRowHeight);
+    p.ttdFontSize = getNum('adv_ttdFontSize', 5, 16, p.ttdFontSize);
+    p.ttdRowHeight = getNum('adv_ttdRowHeight', 20, 120, p.ttdRowHeight);
+    p.multiPageFooterMode = getVal('adv_multiPageFooterMode', p.multiPageFooterMode);
+    p.showPageNumber = getChk('adv_showPageNumber', p.showPageNumber);
+    p.pageNumberPosition = getVal('adv_pageNumberPosition', p.pageNumberPosition);
+    p.pageNumberFormat = safeStr(getVal('adv_pageNumberFormat', p.pageNumberFormat)) || 'Hal. {page} / {pages}';
+    p.pageNumberFontSizePt = getNum('adv_pageNumberFontSizePt', 5, 14, p.pageNumberFontSizePt);
 
-    syncCustomSelect('confPaperSize');
-    syncCustomSelect('adv_fontFamily');
-    syncCustomSelect('adv_dynamicAgeByDate');
-    syncCustomSelect('adv_sortMode');
-    syncSortModeBadges();
-    syncPreviewTitle();
+    p.browserCellPadV = getNum('adv_browserCellPadV', 0, 12, p.browserCellPadV);
+    p.browserCellPadH = getNum('adv_browserCellPadH', 0, 12, p.browserCellPadH);
+    p.browserLineHeight = getNum('adv_browserLineHeight', 0.9, 2, p.browserLineHeight);
+    p.browserBorderWidth = getNum('adv_browserBorderWidth', 0, 4, p.browserBorderWidth);
+    p.browserTableValign = getVal('adv_browserTableValign', p.browserTableValign);
+
+    p.pdfTitleTopOffset = getNum('adv_pdfTitleTopOffset', 0, 30, p.pdfTitleTopOffset);
+    p.pdfHeaderGapBase = getNum('adv_pdfHeaderGapBase', 1, 20, p.pdfHeaderGapBase);
+    p.pdfInfoRowGapBase = getNum('adv_pdfInfoRowGapBase', 1, 15, p.pdfInfoRowGapBase);
+    p.pdfTableStartGap = getNum('adv_pdfTableStartGap', 0.5, 20, p.pdfTableStartGap);
+    p.pdfCellPadding = getNum('adv_pdfCellPadding', 0.2, 5, p.pdfCellPadding);
+    p.pdfLineWidth = getNum('adv_pdfLineWidth', 0.05, 1.5, p.pdfLineWidth);
+    p.pdfTableValign = getVal('adv_pdfTableValign', p.pdfTableValign);
+    p.pdfRepeatHeaderOnSplit = getChk('adv_pdfRepeatHeaderOnSplit', p.pdfRepeatHeaderOnSplit);
+
+    p.pdfTitleFontBasePt = getNum('adv_pdfTitleFontBasePt', 6, 24, p.pdfTitleFontBasePt);
+    p.pdfInfoFontBasePt = getNum('adv_pdfInfoFontBasePt', 4, 16, p.pdfInfoFontBasePt);
+    p.pdfThFontBasePt = getNum('adv_pdfThFontBasePt', 4, 14, p.pdfThFontBasePt);
+    p.pdfTdFontBasePt = getNum('adv_pdfTdFontBasePt', 4, 14, p.pdfTdFontBasePt);
+    p.pdfTotalFontBasePt = getNum('adv_pdfTotalFontBasePt', 4, 14, p.pdfTotalFontBasePt);
+    p.pdfTtdFontBasePt = getNum('adv_pdfTtdFontBasePt', 4, 14, p.pdfTtdFontBasePt);
+    p.pdfThHeightBaseMm = getNum('adv_pdfThHeightBaseMm', 3, 25, p.pdfThHeightBaseMm);
+    p.pdfTdHeightBaseMm = getNum('adv_pdfTdHeightBaseMm', 2.5, 20, p.pdfTdHeightBaseMm);
+    p.pdfTotalHeightBaseMm = getNum('adv_pdfTotalHeightBaseMm', 3, 20, p.pdfTotalHeightBaseMm);
+    p.pdfTtdHeightBaseMm = getNum('adv_pdfTtdHeightBaseMm', 6, 45, p.pdfTtdHeightBaseMm);
+
+    p.borderColor = getVal('adv_borderColor', p.borderColor);
+    p.textColor = getVal('adv_textColor', p.textColor);
+    p.tableHeadBgColor = getVal('adv_tableHeadBgColor', p.tableHeadBgColor);
+
+    p.titlePrefix = getVal('adv_titlePrefix', p.titlePrefix);
+    p.labelNama = getVal('adv_labelNama', p.labelNama);
+    p.labelPerusahaan = getVal('adv_labelPerusahaan', p.labelPerusahaan);
+    p.labelDivisi = getVal('adv_labelDivisi', p.labelDivisi);
+    p.labelTanggal = getVal('adv_labelTanggal', p.labelTanggal);
+    p.labelAdmin = getVal('adv_labelAdmin', p.labelAdmin);
+    p.labelTotalTagihan = getVal('adv_labelTotalTagihan', p.labelTotalTagihan);
+    p.labelTotalBayar = getVal('adv_labelTotalBayar', p.labelTotalBayar);
+    p.labelTtdLeft = getVal('adv_labelTtdLeft', p.labelTtdLeft);
+    p.labelTtdRight = getVal('adv_labelTtdRight', p.labelTtdRight);
+
+    syncMasterFlagsFromSections(p);
+    return p;
+  }
+
+  function computeAutoFitValues(profile, paperKey, rowsCount) {
+    const spec = getPaperSpec(paperKey);
+    const rows = Math.max(1, Math.round(rowsCount));
+    const scale = Math.max(0.5, (profile.printScalePercent || 100) / 100);
+    const usableH = Math.max(100, spec.h - profile.marginTop - profile.marginBottom);
+    const infoGapCount = profile.showAdminRow ? 1 : 0;
+    const overheadMm =
+      (profile.pdfTitleTopOffset + profile.pdfHeaderGapBase + (infoGapCount * profile.pdfInfoRowGapBase) +
+        profile.pdfTableStartGap + profile.pdfThHeightBaseMm + profile.pdfTotalHeightBaseMm +
+        profile.pdfTtdHeightBaseMm) * scale + (profile.showPageNumber ? 6 : 2.5);
+    const availForRowsMm = Math.max(30, usableH - overheadMm);
+    const perRowMm = clampNum((availForRowsMm / rows) / scale, 3.4, 11.0, 5.2);
+    const ratio = clampNum(perRowMm / 5.2, 0.58, 1.35, 1.0);
+
+    profile.pdfTdHeightBaseMm = Number(perRowMm.toFixed(2));
+    profile.pdfCellPadding = Number(clampNum(1.1 * ratio, 0.35, 1.4, 1.1).toFixed(2));
+    profile.pdfTdFontBasePt = Number(clampNum(7.8 * Math.min(1.04, ratio + 0.08), 5.0, 8.8, 7.8).toFixed(1));
+    profile.tdRowHeight = Math.round(clampNum(perRowMm * MM_TO_PX * 0.9, 13, 34, 20));
+    profile.browserCellPadV = Number(clampNum(2 * ratio, 0.5, 3.5, 2).toFixed(1));
+    profile.browserLineHeight = Number(clampNum(1.15 - (ratio < 0.85 ? 0.1 : 0), 1.0, 1.3, 1.15).toFixed(2));
+    profile.tdFontSize = Number(clampNum(9.0 * Math.min(1.02, ratio + 0.1), 6.5, 10.5, 9.0).toFixed(1));
+    return profile;
+  }
+
+  function applyAutoFitNow() {
+    const p = getActiveProfile();
+    const rowsEl = document.getElementById('adv_rowsPerPage');
+    const targetRows = Math.max(1, Math.round(clampNum(rowsEl ? rowsEl.value : p.rowsPerPage, 1, 60, p.rowsPerPage)));
+    p.rowsPerPage = targetRows;
+    computeAutoFitValues(p, advanceSettings.activePaper, targetRows);
+    persistAdvanceConfig();
+    syncAdvanceConfigToUI();
+    applyDynamicPrintStyle();
+    updatePreviewOnly();
+    showNotification(
+      'Tata letak disesuaikan otomatis untuk ' + targetRows + ' baris pada profil ' + getPaperSpec(advanceSettings.activePaper).label + '.',
+      'success',
+      'Auto-Fit Diterapkan'
+    );
+  }
+
+  function toggleAdvancePanel() {
+    const panel = document.getElementById('advanceSettingsPanel');
+    if (!panel) return;
+    const willShow = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !willShow);
+    const btnText = document.getElementById('textToggleAdvance');
+    if (btnText) {
+      btnText.textContent = willShow
+        ? 'Tutup Mode Advance'
+        : 'Mode Advance (Tata Letak, Font & Sortir)';
+    }
+    if (willShow) {
+      syncAdvanceConfigToUI();
+      refreshLucideIcons();
+    }
   }
 
   function onPaperOrBoldChange(changedSource) {
+    if (changedSource === 'paper') {
+      const sel = document.getElementById('confPaperSize');
+      advanceSettings.activePaper = normalizePaperKey(sel ? sel.value : 'letter');
+      persistAdvanceConfig();
+      syncAdvanceConfigToUI();
+      applyDynamicPrintStyle();
+      updatePreviewOnly();
+      return;
+    }
+
+    const p = getActiveProfile();
     const boldEl = document.getElementById('forceAllBold');
     const normalEl = document.getElementById('forceAllNormal');
 
-    advanceConfig.paperSize = document.getElementById('confPaperSize').value;
-
     if (changedSource === 'bold' && boldEl) {
-      if (boldEl.checked) {
-        advanceConfig.sectionBold = { header: true, tableHead: true, tableBody: true, tableFoot: true };
-      } else {
-        advanceConfig.sectionBold = { header: true, tableHead: true, tableBody: false, tableFoot: true };
-      }
+      p.sectionBold = boldEl.checked
+        ? { header: true, tableHead: true, tableBody: true, tableFoot: true }
+        : { header: true, tableHead: true, tableBody: false, tableFoot: true };
     } else if (changedSource === 'normal' && normalEl) {
-      if (normalEl.checked) {
-        advanceConfig.sectionBold = { header: false, tableHead: false, tableBody: false, tableFoot: false };
-      } else {
-        advanceConfig.sectionBold = { header: true, tableHead: true, tableBody: false, tableFoot: true };
-      }
+      p.sectionBold = normalEl.checked
+        ? { header: false, tableHead: false, tableBody: false, tableFoot: false }
+        : { header: true, tableHead: true, tableBody: false, tableFoot: true };
     }
 
     syncFontWeightControlsUI();
@@ -1359,11 +1814,32 @@
 
   function setSectionFontWeight(sectionKey, isBold) {
     if (SECTION_WEIGHT_KEYS.indexOf(sectionKey) === -1) return;
-    advanceConfig.sectionBold = getNormalizedSectionBold(advanceConfig);
-    advanceConfig.sectionBold[sectionKey] = Boolean(isBold);
+    const p = getActiveProfile();
+    p.sectionBold = getNormalizedSectionBold(p);
+    p.sectionBold[sectionKey] = Boolean(isBold);
     syncFontWeightControlsUI();
     persistAdvanceConfig();
     updatePreviewOnly();
+  }
+
+  function copyProfileFromOtherPaper() {
+    const otherKey = advanceSettings.activePaper === 'letter' ? 'a4' : 'letter';
+    const curSpec = getPaperSpec(advanceSettings.activePaper);
+    const otherSpec = getPaperSpec(otherKey);
+    showConfirmModal({
+      title: 'Salin Profil ' + otherSpec.label,
+      message: 'Seluruh pengaturan tata letak, margin, font, warna, dan label pada profil ' + curSpec.label +
+        ' akan ditimpa dengan isi profil ' + otherSpec.label + '. Lanjutkan?',
+      icon: 'copy',
+      confirmText: 'Ya, Salin Profil'
+    }, function() {
+      advanceSettings.profiles[advanceSettings.activePaper] = deepClone(advanceSettings.profiles[otherKey]);
+      persistAdvanceConfig();
+      syncAdvanceConfigToUI();
+      applyDynamicPrintStyle();
+      updatePreviewOnly();
+      showNotification('Profil ' + curSpec.label + ' berhasil disalin dari ' + otherSpec.label + '.', 'success', 'Profil Disalin');
+    });
   }
 
   function onSaveTargetChange() {
@@ -1381,63 +1857,36 @@
   }
 
   function saveAdvanceFromUI() {
-    const prevDynamicAge = Boolean(advanceConfig.dynamicAgeByDate);
-    const prevSortMode = safeStr(advanceConfig.sortMode);
+    const prevDynamicAge = Boolean(advanceSettings.global.dynamicAgeByDate);
+    const prevSortMode = safeStr(advanceSettings.global.sortMode);
     const prevRowsPerPage = getRowsPerPage();
 
-    advanceConfig.paperSize = document.getElementById('confPaperSize').value;
-    syncMasterFlagsFromSections(advanceConfig);
-
-    const selectedFont = safeStr(document.getElementById('adv_fontFamily').value);
-    advanceConfig.fontFamily = FONT_OPTIONS_MAP[selectedFont] ? selectedFont : 'Inter';
+    const updated = readAdvanceProfileFromDOM(getActiveProfile());
+    if (updated.autoFitToRowsPerPage && updated.rowsPerPage !== prevRowsPerPage) {
+      computeAutoFitValues(updated, advanceSettings.activePaper, updated.rowsPerPage);
+    }
+    advanceSettings.profiles[advanceSettings.activePaper] = updated;
 
     const ageModeEl = document.getElementById('adv_dynamicAgeByDate');
-    advanceConfig.dynamicAgeByDate = ageModeEl ? (ageModeEl.value === 'true') : false;
-
     const sortModeEl = document.getElementById('adv_sortMode');
-    const selectedSortMode = sortModeEl ? safeStr(sortModeEl.value) : 'nama_az';
-    advanceConfig.sortMode = SORT_MODE_LABELS[selectedSortMode] ? selectedSortMode : 'nama_az';
+    const tipsEl = document.getElementById('adv_showPrintTips');
 
-    advanceConfig.titleFontSize = safeNum(document.getElementById('adv_titleFontSize').value, DEFAULT_ADVANCE_CONFIG.titleFontSize);
-    advanceConfig.titleHeight = safeNum(document.getElementById('adv_titleHeight').value, DEFAULT_ADVANCE_CONFIG.titleHeight);
-    advanceConfig.infoFontSize = safeNum(document.getElementById('adv_infoFontSize').value, DEFAULT_ADVANCE_CONFIG.infoFontSize);
-    advanceConfig.infoRowHeight = safeNum(document.getElementById('adv_infoRowHeight').value, DEFAULT_ADVANCE_CONFIG.infoRowHeight);
-
-    advanceConfig.infoColWidths = INFO_COL_LABELS.map(function(_, idx) {
-      return safeNum(document.getElementById('adv_infoCol_' + idx).value, DEFAULT_ADVANCE_CONFIG.infoColWidths[idx]);
-    });
-
-    advanceConfig.thFontSize = safeNum(document.getElementById('adv_thFontSize').value, DEFAULT_ADVANCE_CONFIG.thFontSize);
-    advanceConfig.thHeight = safeNum(document.getElementById('adv_thHeight').value, DEFAULT_ADVANCE_CONFIG.thHeight);
-    advanceConfig.tdFontSize = safeNum(document.getElementById('adv_tdFontSize').value, DEFAULT_ADVANCE_CONFIG.tdFontSize);
-    advanceConfig.tdRowHeight = safeNum(document.getElementById('adv_tdRowHeight').value, DEFAULT_ADVANCE_CONFIG.tdRowHeight);
-
-    const rowsPerPageEl = document.getElementById('adv_rowsPerPage');
-    const rawRowsPerPage = rowsPerPageEl ? parseInt(rowsPerPageEl.value, 10) : DEFAULT_ADVANCE_CONFIG.rowsPerPage;
-    advanceConfig.rowsPerPage = (!isNaN(rawRowsPerPage) && rawRowsPerPage >= 1) ? rawRowsPerPage : DEFAULT_ADVANCE_CONFIG.rowsPerPage;
-    if (rowsPerPageEl) {
-      rowsPerPageEl.value = advanceConfig.rowsPerPage;
-    }
-
-    advanceConfig.colWidths = DATA_COL_LABELS.map(function(_, idx) {
-      return safeNum(document.getElementById('adv_dataCol_' + idx).value, DEFAULT_ADVANCE_CONFIG.colWidths[idx]);
-    });
-
-    advanceConfig.totalFontSize = safeNum(document.getElementById('adv_totalFontSize').value, DEFAULT_ADVANCE_CONFIG.totalFontSize);
-    advanceConfig.totalRowHeight = safeNum(document.getElementById('adv_totalRowHeight').value, DEFAULT_ADVANCE_CONFIG.totalRowHeight);
-    advanceConfig.ttdFontSize = safeNum(document.getElementById('adv_ttdFontSize').value, DEFAULT_ADVANCE_CONFIG.ttdFontSize);
-    advanceConfig.ttdRowHeight = safeNum(document.getElementById('adv_ttdRowHeight').value, DEFAULT_ADVANCE_CONFIG.ttdRowHeight);
+    advanceSettings.global.dynamicAgeByDate = ageModeEl ? (ageModeEl.value === 'true') : prevDynamicAge;
+    const selectedSort = sortModeEl ? safeStr(sortModeEl.value) : prevSortMode;
+    advanceSettings.global.sortMode = SORT_MODE_LABELS[selectedSort] ? selectedSort : 'nama_az';
+    advanceSettings.global.showPrintTips = tipsEl ? tipsEl.checked : advanceSettings.global.showPrintTips;
 
     persistAdvanceConfig();
+    syncAdvanceConfigToUI();
+    applyDynamicPrintStyle();
     recalculateItemsUmur();
-    syncPreviewTitle();
 
-    if (prevDynamicAge !== advanceConfig.dynamicAgeByDate || prevSortMode !== advanceConfig.sortMode) {
+    if (prevDynamicAge !== advanceSettings.global.dynamicAgeByDate || prevSortMode !== advanceSettings.global.sortMode) {
       renderPiutangTable();
 
-      if (prevDynamicAge !== advanceConfig.dynamicAgeByDate) {
+      if (prevDynamicAge !== advanceSettings.global.dynamicAgeByDate) {
         showNotification(
-          advanceConfig.dynamicAgeByDate
+          advanceSettings.global.dynamicAgeByDate
             ? 'Kolom Umur kini dihitung secara dinamis berdasarkan Tanggal LHT yang dipilih.'
             : 'Kolom Umur dikembalikan ke perhitungan standar (Real-Time Server).',
           'info',
@@ -1445,8 +1894,8 @@
         );
       }
 
-      if (prevSortMode !== advanceConfig.sortMode) {
-        const sortInfo = SORT_MODE_LABELS[advanceConfig.sortMode];
+      if (prevSortMode !== advanceSettings.global.sortMode) {
+        const sortInfo = SORT_MODE_LABELS[advanceSettings.global.sortMode];
         showNotification(
           sortInfo ? sortInfo.toastDesc : 'Mode pengurutan diperbarui.',
           'info',
@@ -1457,79 +1906,87 @@
       updatePreviewOnly();
     }
 
-    if (prevRowsPerPage !== advanceConfig.rowsPerPage) {
+    if (prevRowsPerPage !== updated.rowsPerPage) {
       showNotification(
-        'Batas baris data per halaman diubah menjadi ' + advanceConfig.rowsPerPage + ' baris.',
+        'Batas baris data per halaman diubah menjadi ' + updated.rowsPerPage + ' baris.',
         'info',
         'Batas Baris Diperbarui'
       );
     }
   }
 
-  function updateTableUmurCellsInPlace() {
-    const rows = document.querySelectorAll('#piutangTableBody tr[data-row-idx]');
-    rows.forEach(function(tr) {
-      const idx = parseInt(tr.getAttribute('data-row-idx'), 10);
-      const item = renderedFilteredItems[idx];
-      const umurCell = tr.querySelector('.cell-umur');
-      if (item && umurCell) {
-        umurCell.textContent = safeStr(item.umur);
-      }
-    });
-  }
-
-  function persistAdvanceConfig() {
-    try {
-      localStorage.setItem(STORAGE_KEY_ADVANCE, JSON.stringify(advanceConfig));
-    } catch (e) {
-      console.warn('Gagal menyimpan ke localStorage:', e);
-    }
-  }
-
   function resetAdvanceToDefault() {
+    const spec = getPaperSpec(advanceSettings.activePaper);
     showConfirmModal({
-      title: 'Reset Pengaturan Advance',
-      message: 'Kembalikan semua pengaturan gaya font, metode hitung umur faktur, mode sortir, tinggi baris, dan lebar kolom ke standar awal?',
+      title: 'Reset Profil ' + spec.label,
+      message: 'Kembalikan seluruh pengaturan pada profil ' + spec.label + ' ke nilai bawaan awal? Profil kertas lainnya tetap aman.',
       icon: 'rotate-ccw',
-      confirmText: 'Ya, Reset ke Standar'
+      confirmText: 'Ya, Reset Profil'
     }, function() {
-      advanceConfig = JSON.parse(JSON.stringify(DEFAULT_ADVANCE_CONFIG));
+      advanceSettings.profiles[advanceSettings.activePaper] = createDefaultProfile();
       persistAdvanceConfig();
       syncAdvanceConfigToUI();
-      recalculateItemsUmur();
-      renderPiutangTable();
-      showNotification('Seluruh pengaturan Advance telah dikembalikan ke standar awal.', 'success', 'Reset Berhasil');
+      applyDynamicPrintStyle();
+      updatePreviewOnly();
+      showNotification('Profil ' + spec.label + ' telah dikembalikan ke standar awal.', 'success', 'Reset Berhasil');
     });
   }
 
   function exportAdvancePreset() {
-    const dataStr = JSON.stringify(advanceConfig, null, 2);
+    const dataStr = JSON.stringify(advanceSettings, null, 2);
     const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Preset_Pengaturan_LHT.json';
+    a.download = 'Preset_Pengaturan_LHT_V2.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showNotification('File Preset_Pengaturan_LHT.json berhasil diunduh.', 'info', 'Ekspor Preset');
+    showNotification('File Preset_Pengaturan_LHT_V2.json berhasil diunduh.', 'info', 'Ekspor Preset');
   }
 
   function triggerImportPreset() {
-    document.getElementById('importPresetFileInput').click();
+    const input = document.getElementById('importPresetFileInput');
+    if (input) {
+      input.value = '';
+      input.click();
+    }
   }
 
   function importAdvancePreset(event) {
-    const file = event.target.files[0];
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function(e) {
       try {
-        const imported = JSON.parse(e.target.result);
-        advanceConfig = mergeAdvanceConfig(DEFAULT_ADVANCE_CONFIG, imported);
+        const imported = JSON.parse(safeStr(e.target.result));
+        if (!imported || typeof imported !== 'object') {
+          throw new Error('Struktur JSON tidak valid.');
+        }
+        const def = createDefaultSettings();
+        if (imported.version === 2 && imported.profiles) {
+          def.activePaper = normalizePaperKey(imported.activePaper || advanceSettings.activePaper);
+          def.global.dynamicAgeByDate = Boolean(imported.global && imported.global.dynamicAgeByDate);
+          const sm = imported.global && imported.global.sortMode ? imported.global.sortMode : 'nama_az';
+          def.global.sortMode = SORT_MODE_LABELS[sm] ? sm : 'nama_az';
+          def.global.showPrintTips = !(imported.global && imported.global.showPrintTips === false);
+          def.profiles.letter = mergeProfile(imported.profiles.letter, false);
+          def.profiles.a4 = mergeProfile(imported.profiles.a4, false);
+          advanceSettings = def;
+        } else {
+          const single = mergeProfile(imported, true);
+          advanceSettings.profiles[advanceSettings.activePaper] = single;
+          if (typeof imported.dynamicAgeByDate === 'boolean') {
+            advanceSettings.global.dynamicAgeByDate = imported.dynamicAgeByDate;
+          }
+          if (SORT_MODE_LABELS[imported.sortMode]) {
+            advanceSettings.global.sortMode = imported.sortMode;
+          }
+        }
         persistAdvanceConfig();
         syncAdvanceConfigToUI();
+        applyDynamicPrintStyle();
         recalculateItemsUmur();
         renderPiutangTable();
         showNotification('Preset pengaturan berhasil diimpor dan diterapkan!', 'success', 'Impor Preset Berhasil');
@@ -1539,6 +1996,59 @@
       event.target.value = '';
     };
     reader.readAsText(file);
+  }
+
+  function applyDynamicPrintStyle() {
+    const styleEl = document.getElementById('dynamicPrintPageStyle');
+    if (!styleEl) return;
+    const p = getActiveProfile();
+    const spec = getPaperSpec(advanceSettings.activePaper);
+    const scale = clampNum(p.printScalePercent, 50, 150, 100) / 100;
+    const mT = p.marginTop;
+    const mR = p.marginRight;
+    const mB = p.marginBottom;
+    const mL = p.marginLeft;
+    const sizeDecl = p.pageFollowPaperDropdown
+      ? ('size: ' + spec.w + 'mm ' + spec.h + 'mm;')
+      : 'size: landscape;';
+
+    let css = '';
+    if (p.pageCleanMode) {
+      css += '@page { ' + sizeDecl + ' margin: 0; }\n';
+      css += '@media print {\n';
+      css += '  .pdf-page { padding: ' + mT + 'mm ' + mR + 'mm ' + mB + 'mm ' + mL + 'mm !important; }\n';
+      css += '  .lht-page-number { position: absolute !important; }\n';
+      css += '}\n';
+    } else {
+      css += '@page { ' + sizeDecl + ' margin: ' + mT + 'mm ' + mR + 'mm ' + mB + 'mm ' + mL + 'mm; }\n';
+      css += '@media print {\n';
+      css += '  .pdf-page { padding: 0 !important; }\n';
+      css += '  .lht-page-number { position: absolute !important; }\n';
+      css += '}\n';
+    }
+
+    css += ':root {\n';
+    css += '  --lht-text-color: ' + p.textColor + ';\n';
+    css += '  --lht-border-color: ' + p.borderColor + ';\n';
+    css += '  --lht-head-bg: ' + p.tableHeadBgColor + ';\n';
+    css += '  --lht-border-w: ' + p.browserBorderWidth + 'px;\n';
+    css += '  --lht-cell-pad-v: ' + p.browserCellPadV + 'px;\n';
+    css += '  --lht-cell-pad-h: ' + p.browserCellPadH + 'px;\n';
+    css += '  --lht-line-height: ' + p.browserLineHeight + ';\n';
+    css += '  --lht-valign: ' + p.browserTableValign + ';\n';
+    css += '  --lht-info-mb: ' + p.infoMarginBottomPx + 'px;\n';
+    css += '  --lht-print-scale: ' + scale.toFixed(4) + ';\n';
+    css += '  --lht-preview-w: ' + Math.round(spec.w * MM_TO_PX) + 'px;\n';
+    css += '  --lht-preview-h: ' + Math.round(spec.h * MM_TO_PX) + 'px;\n';
+    css += '  --lht-preview-pad-t: ' + (mT * MM_TO_PX).toFixed(2) + 'px;\n';
+    css += '  --lht-preview-pad-r: ' + (mR * MM_TO_PX).toFixed(2) + 'px;\n';
+    css += '  --lht-preview-pad-b: ' + (mB * MM_TO_PX).toFixed(2) + 'px;\n';
+    css += '  --lht-preview-pad-l: ' + (mL * MM_TO_PX).toFixed(2) + 'px;\n';
+    css += '  --lht-safe-guide-px: ' + Math.round(4 * MM_TO_PX) + 'px;\n';
+    css += '  --lht-pagenum-x: ' + Math.max(4, p.pageCleanMode ? (mR * MM_TO_PX) : 6).toFixed(1) + 'px;\n';
+    css += '  --lht-pagenum-y: ' + Math.max(3, p.pageCleanMode ? (Math.min(mB, mT) * MM_TO_PX * 0.42) : 4).toFixed(1) + 'px;\n';
+    css += '}\n';
+    styleEl.textContent = css;
   }
 
   function populateSaveTargets(targets) {
@@ -1566,7 +2076,25 @@
     syncCustomSelect(selectEl);
   }
 
+  function populateSelect(id, items) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = '';
+    const list = Array.isArray(items) ? items : [];
+    list.forEach(function(item) {
+      const opt = document.createElement('option');
+      opt.value = item;
+      opt.textContent = item;
+      el.appendChild(opt);
+    });
+    syncCustomSelect(el);
+  }
+
   function loadConfData() {
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      isConfLoaded = true;
+      return;
+    }
     google.script.run
       .withSuccessHandler(function(res) {
         if (!res || !res.success) {
@@ -1578,7 +2106,8 @@
         populateSelect('confPerusahaan', res.perusahaans);
         populateSelect('confDivisi', res.divisis);
 
-        const initialCompany = res.headerPerusahaan || (document.getElementById('confPerusahaan') ? document.getElementById('confPerusahaan').value : '');
+        const perusahaanEl = document.getElementById('confPerusahaan');
+        const initialCompany = res.headerPerusahaan || (perusahaanEl ? perusahaanEl.value : '');
         applyCompanyTheme(initialCompany);
 
         populateSaveTargets(res.saveTargets);
@@ -1594,21 +2123,16 @@
       .getConfData();
   }
 
-  function populateSelect(id, items) {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.innerHTML = '';
-    const list = Array.isArray(items) ? items : [];
-    list.forEach(function(item) {
-      const opt = document.createElement('option');
-      opt.value = item;
-      opt.textContent = item;
-      el.appendChild(opt);
-    });
-    syncCustomSelect(el);
-  }
-
   function loadPiutangData() {
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      const badgeEl = document.getElementById('badgeWaktuPembaruan');
+      if (badgeEl) {
+        badgeEl.innerHTML = '<i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i><span>Mode Pratinjau Lokal (Tanpa Backend GAS)</span>';
+        refreshLucideIcons();
+      }
+      isPiutangLoaded = true;
+      return;
+    }
     google.script.run
       .withSuccessHandler(function(res) {
         if (!res || !res.success) {
@@ -1721,9 +2245,7 @@
 
   function onHeaderConfigChange() {
     const perusahaanEl = document.getElementById('confPerusahaan');
-    if (perusahaanEl) {
-      applyCompanyTheme(perusahaanEl.value);
-    }
+    if (perusahaanEl) applyCompanyTheme(perusahaanEl.value);
     resetEmptyRows();
     if (renderedFilteredItems.length === 0) {
       renderPiutangTable();
@@ -1747,12 +2269,8 @@
 
     const dayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
     const hari = dayNames[dt.getDay()];
-
-    const dayOfMonth = dt.getDate();
-    const weekNum = Math.min(4, Math.ceil(dayOfMonth / 7));
-    const minggu = 'Minggu ' + weekNum;
-
-    return { minggu: minggu, hari: hari };
+    const weekNum = Math.min(4, Math.ceil(dt.getDate() / 7));
+    return { minggu: 'Minggu ' + weekNum, hari: hari };
   }
 
   function normalizeHariClient(str) {
@@ -1770,35 +2288,17 @@
   }
 
   function getSmartFillWeekLabel(selectedWeeks) {
-    if (!selectedWeeks || selectedWeeks.length === 0) {
-      return 'Otomatis dari Tanggal';
-    }
-    if (selectedWeeks.length === SMARTFILL_WEEK_OPTIONS.length) {
-      return 'Paksa Semua Minggu';
-    }
-    if (selectedWeeks.length === 1) {
-      return 'Paksa ' + selectedWeeks[0];
-    }
-    const shortNums = selectedWeeks.map(function(w) {
-      return w.replace(/^Minggu\s+/i, '');
-    });
-    return 'Paksa Minggu ' + shortNums.join(', ');
+    if (!selectedWeeks || selectedWeeks.length === 0) return 'Otomatis dari Tanggal';
+    if (selectedWeeks.length === SMARTFILL_WEEK_OPTIONS.length) return 'Paksa Semua Minggu';
+    if (selectedWeeks.length === 1) return 'Paksa ' + selectedWeeks[0];
+    return 'Paksa Minggu ' + selectedWeeks.map(function(w) { return w.replace(/^Minggu\s+/i, ''); }).join(', ');
   }
 
   function getSmartFillBadgeWeekText(selectedWeeks, autoMinggu) {
-    if (!selectedWeeks || selectedWeeks.length === 0) {
-      return autoMinggu;
-    }
-    if (selectedWeeks.length === SMARTFILL_WEEK_OPTIONS.length) {
-      return 'Semua Minggu (1–4)';
-    }
-    if (selectedWeeks.length === 1) {
-      return selectedWeeks[0];
-    }
-    const shortNums = selectedWeeks.map(function(w) {
-      return w.replace(/^Minggu\s+/i, '');
-    });
-    return 'Minggu ' + shortNums.join(', ');
+    if (!selectedWeeks || selectedWeeks.length === 0) return autoMinggu;
+    if (selectedWeeks.length === SMARTFILL_WEEK_OPTIONS.length) return 'Semua Minggu (1–4)';
+    if (selectedWeeks.length === 1) return selectedWeeks[0];
+    return 'Minggu ' + selectedWeeks.map(function(w) { return w.replace(/^Minggu\s+/i, ''); }).join(', ');
   }
 
   function syncSmartFillWeekUI() {
@@ -1826,8 +2326,7 @@
       optAll.setAttribute('aria-selected', isAll ? 'true' : 'false');
     }
 
-    const weekBtns = document.querySelectorAll('#smartFillWeekMenu .sfweek-option[data-week]');
-    weekBtns.forEach(function(btn) {
+    document.querySelectorAll('#smartFillWeekMenu .sfweek-option[data-week]').forEach(function(btn) {
       const w = btn.getAttribute('data-week');
       const checked = smartFillForcedWeeks.has(w);
       btn.classList.toggle('is-selected', checked);
@@ -1898,10 +2397,7 @@
       const norm = normalizeHariClient(rawLabel);
       if (!norm) return;
       if (!dayMap.has(norm)) {
-        dayMap.set(norm, {
-          norm: norm,
-          label: rawLabel
-        });
+        dayMap.set(norm, { norm: norm, label: rawLabel });
       }
     });
 
@@ -1914,9 +2410,7 @@
 
     const validNormSet = new Set(smartFillDayOptions.map(function(d) { return d.norm; }));
     Array.from(smartFillForcedDays).forEach(function(dNorm) {
-      if (!validNormSet.has(dNorm)) {
-        smartFillForcedDays.delete(dNorm);
-      }
+      if (!validNormSet.has(dNorm)) smartFillForcedDays.delete(dNorm);
     });
 
     const container = document.getElementById('sfDayDynamicOptions');
@@ -1970,22 +2464,14 @@
   }
 
   function getSmartFillDayLabel(selectedDays) {
-    if (!selectedDays || selectedDays.length === 0) {
-      return 'Otomatis dari Tanggal';
-    }
-    if (smartFillDayOptions.length > 0 && selectedDays.length === smartFillDayOptions.length) {
-      return 'Paksa Semua Hari';
-    }
-    if (selectedDays.length === 1) {
-      return 'Paksa ' + selectedDays[0].label;
-    }
+    if (!selectedDays || selectedDays.length === 0) return 'Otomatis dari Tanggal';
+    if (smartFillDayOptions.length > 0 && selectedDays.length === smartFillDayOptions.length) return 'Paksa Semua Hari';
+    if (selectedDays.length === 1) return 'Paksa ' + selectedDays[0].label;
     return 'Paksa ' + selectedDays.map(function(d) { return d.label; }).join(', ');
   }
 
   function getSmartFillBadgeDayText(selectedDays, autoHari) {
-    if (!selectedDays || selectedDays.length === 0) {
-      return autoHari;
-    }
+    if (!selectedDays || selectedDays.length === 0) return autoHari;
     const labels = selectedDays.map(function(d) { return d.label; });
     if (smartFillDayOptions.length > 0 && selectedDays.length === smartFillDayOptions.length) {
       return 'Semua Hari (' + labels.join(', ') + ')';
@@ -2019,8 +2505,7 @@
       optAll.setAttribute('aria-selected', isAll ? 'true' : 'false');
     }
 
-    const dayBtns = document.querySelectorAll('#smartFillDayMenu .sfday-item-opt');
-    dayBtns.forEach(function(btn) {
+    document.querySelectorAll('#smartFillDayMenu .sfday-item-opt').forEach(function(btn) {
       const norm = btn.getAttribute('data-day-norm');
       const checked = smartFillForcedDays.has(norm);
       btn.classList.toggle('is-selected', checked);
@@ -2190,8 +2675,7 @@
       optAll.setAttribute('aria-selected', isAll ? 'true' : 'false');
     }
 
-    const sellerBtns = document.querySelectorAll('#sellerDynamicOptions .seller-item-opt');
-    sellerBtns.forEach(function(btn) {
+    document.querySelectorAll('#sellerDynamicOptions .seller-item-opt').forEach(function(btn) {
       const key = btn.getAttribute('data-seller-key');
       const checked = selectedSellerKeys.has(key);
       btn.classList.toggle('is-selected', checked);
@@ -2240,9 +2724,7 @@
       if (trigger) trigger.setAttribute('aria-expanded', 'true');
       const searchInput = document.getElementById('sellerSearchInput');
       if (searchInput) {
-        setTimeout(function() {
-          searchInput.focus();
-        }, 30);
+        setTimeout(function() { searchInput.focus(); }, 30);
       }
     }
   }
@@ -2375,9 +2857,12 @@
     const wasSellerFiltered = sellerList.length > 0 && !isAllSellersSelected();
     resetSellerFilterToAll();
 
-    const penagih = safeStr(document.getElementById('confPenagih').value).trim();
-    const tanggalVal = document.getElementById('confTanggal').value;
+    const penagihEl = document.getElementById('confPenagih');
+    const tanggalEl = document.getElementById('confTanggal');
     const badgeText = document.getElementById('smartFillBadgeText');
+
+    const penagih = safeStr(penagihEl ? penagihEl.value : '').trim();
+    const tanggalVal = tanggalEl ? tanggalEl.value : '';
 
     const calc = getMingguAndHariFromDate(tanggalVal);
     const selectedWeeks = getOrderedForcedWeeks();
@@ -2558,10 +3043,8 @@
     const container = document.getElementById('customerListContainer');
     if (!container) return;
 
-    const itemNodes = container.querySelectorAll('[data-cust-idx]');
     let visibleCount = 0;
-
-    itemNodes.forEach(function(node) {
+    container.querySelectorAll('[data-cust-idx]').forEach(function(node) {
       const idx = parseInt(node.getAttribute('data-cust-idx'), 10);
       const cust = customerList[idx];
       if (!cust) return;
@@ -2635,26 +3118,17 @@
 
   function handleSafeRowClick(event, trElement) {
     if (!trElement) return;
-
     const target = event.target;
-    if (target && target.closest && target.closest('input[type="checkbox"], button, a, label')) {
-      return;
-    }
+    if (target && target.closest && target.closest('input[type="checkbox"], button, a, label')) return;
 
     const dx = Math.abs((event.clientX || 0) - rowPointerDownPos.x);
     const dy = Math.abs((event.clientY || 0) - rowPointerDownPos.y);
-    const isMouseDragged = (dx > 6 || dy > 6);
-
-    if (isMouseDragged && window.getSelection) {
-      const selectedText = window.getSelection().toString().trim();
-      if (selectedText.length > 0) {
-        return;
-      }
+    if ((dx > 6 || dy > 6) && window.getSelection) {
+      if (window.getSelection().toString().trim().length > 0) return;
     }
 
     const cb = trElement.querySelector('.row-cb');
     if (!cb) return;
-
     cb.checked = !cb.checked;
     const idx = parseInt(cb.getAttribute('data-idx'), 10);
     setRowCheckedState(idx, cb.checked, trElement);
@@ -2682,10 +3156,7 @@
       return;
     }
     let checkedCount = 0;
-    cbs.forEach(function(cb) {
-      if (cb.checked) checkedCount++;
-    });
-
+    cbs.forEach(function(cb) { if (cb.checked) checkedCount++; });
     if (checkedCount === 0) {
       checkAllEl.checked = false;
       checkAllEl.indeterminate = false;
@@ -2700,6 +3171,7 @@
 
   function renderPiutangTable() {
     const tbody = document.getElementById('piutangTableBody');
+    if (!tbody) return;
     tbody.innerHTML = '';
 
     recalculateItemsUmur();
@@ -2738,21 +3210,18 @@
         const tr = document.createElement('tr');
         tr.setAttribute('data-row-idx', idx);
         tr.className = 'transition cursor-pointer ' + (isRowChecked ? 'hover:bg-blue-50/80' : 'bg-gray-50/80 opacity-60');
-        tr.onmousedown = function(e) {
-          recordRowPointerDown(e);
-        };
-        tr.onclick = function(e) {
-          handleSafeRowClick(e, tr);
-        };
+        tr.onmousedown = function(e) { recordRowPointerDown(e); };
+        tr.onclick = function(e) { handleSafeRowClick(e, tr); };
 
-        tr.innerHTML = '<td class="p-2"><input type="checkbox" class="row-cb cursor-pointer rounded text-blue-600" data-idx="' + idx + '" ' + checkedAttr + ' onclick="event.stopPropagation()" onchange="setRowCheckedState(' + idx + ', this.checked, this.closest(\'tr\')); updateCheckedRows()"></td>' +
-          '<td class="p-2">' + escapeHtml(item.noPelanggan) + '</td>' +
+        tr.innerHTML =
+          '<td class="p-2"><input type="checkbox" class="row-cb cursor-pointer rounded text-blue-600" data-idx="' + idx + '" ' + checkedAttr + ' onclick="event.stopPropagation()" onchange="setRowCheckedState(' + idx + ', this.checked, this.closest(\'tr\')); updateCheckedRows()"></td>' +
+          '<td class="p-2 font-mono">' + escapeHtml(item.noPelanggan) + '</td>' +
           '<td class="p-2 font-semibold text-left">' + escapeHtml(item.namaPelanggan) + '</td>' +
-          '<td class="p-2 font-medium text-right">' + escapeHtml(item.noFaktur) + '</td>' +
-          '<td class="p-2 text-right">' + escapeHtml(item.tglFaktur) + '</td>' +
-          '<td class="p-2 text-red-600 font-bold cell-umur">' + escapeHtml(item.umur) + '</td>' +
-          '<td class="p-2 text-right">Rp ' + formatRupiah(item.nilaiFaktur) + '</td>' +
-          '<td class="p-2 font-bold text-blue-900 text-right">Rp ' + formatRupiah(item.sisaPiutang) + '</td>';
+          '<td class="p-2 font-medium text-right font-mono">' + escapeHtml(item.noFaktur) + '</td>' +
+          '<td class="p-2 text-right font-mono">' + escapeHtml(item.tglFaktur) + '</td>' +
+          '<td class="p-2 text-red-600 font-bold cell-umur font-mono">' + escapeHtml(item.umur) + '</td>' +
+          '<td class="p-2 text-right font-mono">Rp ' + formatRupiah(item.nilaiFaktur) + '</td>' +
+          '<td class="p-2 font-bold text-blue-900 text-right font-mono">Rp ' + formatRupiah(item.sisaPiutang) + '</td>';
         tbody.appendChild(tr);
       });
     }
@@ -2783,8 +3252,7 @@
   }
 
   function toggleCheckAllRows(status) {
-    const cbs = document.querySelectorAll('.row-cb');
-    cbs.forEach(function(cb) {
+    document.querySelectorAll('.row-cb').forEach(function(cb) {
       cb.checked = status;
       const idx = parseInt(cb.getAttribute('data-idx'), 10);
       setRowCheckedState(idx, status, cb.closest('tr'));
@@ -2796,10 +3264,8 @@
     recalculateItemsUmur();
     syncMasterCheckboxState();
 
-    const cbs = document.querySelectorAll('.row-cb');
     const selectedInvoiceItems = [];
-
-    cbs.forEach(function(cb) {
+    document.querySelectorAll('.row-cb').forEach(function(cb) {
       if (cb.checked) {
         const idx = parseInt(cb.getAttribute('data-idx'), 10);
         if (renderedFilteredItems[idx]) {
@@ -2810,7 +3276,6 @@
 
     const sortedInvoices = sortItemsByCustomerAZ(selectedInvoiceItems);
     const activeItems = buildOrderedActiveItems(sortedInvoices);
-
     activeItems.forEach(function(item, index) {
       item.noUrutKanvas = index + 1;
     });
@@ -2833,35 +3298,46 @@
     return str;
   }
 
+  function formatPageNumberText(template, page, pages) {
+    return safeStr(template || 'Hal. {page} / {pages}')
+      .replace(/\{page\}/gi, String(page))
+      .replace(/\{pages\}/gi, String(pages));
+  }
+
   function renderPDFPreview(items) {
     const container = document.getElementById('pdfPrintArea');
+    if (!container) return;
     container.innerHTML = '';
 
     if (!items || items.length === 0) {
       container.innerHTML = '<div class="no-print bg-white p-8 rounded-xl border text-center text-gray-400">Belum ada data piutang terpilih.</div>';
+      const summaryBanner = document.getElementById('previewOverflowSummaryBanner');
+      if (summaryBanner) summaryBanner.classList.add('hidden');
       return;
     }
 
-    const orderedCanvasItems = items;
+    const p = getActiveProfile();
     const showEmptyToolbar = (isEmptyRowEditEnabled || isEmptyRowMergeEnabled) && customEmptyRows.length > 0;
     const rowsPerPage = getRowsPerPage();
+    const footerMode = p.multiPageFooterMode || 'every_page';
+    const grandTotals = computeTotalsForItems(items);
 
     const pagesData = [];
-    for (let i = 0; i < orderedCanvasItems.length; i += rowsPerPage) {
-      pagesData.push(orderedCanvasItems.slice(i, i + rowsPerPage));
+    for (let i = 0; i < items.length; i += rowsPerPage) {
+      pagesData.push(items.slice(i, i + rowsPerPage));
     }
 
-    const depoVal = safeStr(document.getElementById('confDepo').value);
+    const depoVal = safeStr(document.getElementById('confDepo') ? document.getElementById('confDepo').value : '');
     const depo = depoVal ? depoVal : 'SULAWESI';
-    const penagih = safeStr(document.getElementById('confPenagih').value);
-    const perusahaan = safeStr(document.getElementById('confPerusahaan').value);
-    const divisi = safeStr(document.getElementById('confDivisi').value);
-    const admin = safeStr(document.getElementById('confAdmin').value);
-    const tanggalRaw = safeStr(document.getElementById('confTanggal').value);
+    const penagih = safeStr(document.getElementById('confPenagih') ? document.getElementById('confPenagih').value : '');
+    const perusahaan = safeStr(document.getElementById('confPerusahaan') ? document.getElementById('confPerusahaan').value : '');
+    const divisi = safeStr(document.getElementById('confDivisi') ? document.getElementById('confDivisi').value : '');
+    const admin = safeStr(document.getElementById('confAdmin') ? document.getElementById('confAdmin').value : '');
+    const tanggalRaw = safeStr(document.getElementById('confTanggal') ? document.getElementById('confTanggal').value : '');
     const tanggalFormatted = formatDateDMY(tanggalRaw);
     const fontInfo = getSelectedFontInfo();
 
-    const sectionBold = getNormalizedSectionBold(advanceConfig);
+    const sectionBold = getNormalizedSectionBold(p);
     const headerWeightClass = sectionBold.header ? 'lht-weight-bold' : 'lht-weight-normal';
     const tableHeadWeightClass = sectionBold.tableHead ? 'lht-weight-bold' : 'lht-weight-normal';
     const tableBodyWeightClass = sectionBold.tableBody ? 'lht-weight-bold' : 'lht-weight-normal';
@@ -2871,27 +3347,34 @@
     const bodyWeightCss = sectionBold.tableBody ? '700' : '400';
     const footWeightCss = sectionBold.tableFoot ? '700' : '400';
 
-    const sumInfo = advanceConfig.infoColWidths.reduce(function(a, b) { return a + b; }, 0);
+    const sumInfo = p.infoColWidths.reduce(function(a, b) { return a + b; }, 0);
     const totalInfoWeight = sumInfo > 0 ? sumInfo : 100;
-    const infoPct = advanceConfig.infoColWidths.map(function(w) {
-      return ((w / totalInfoWeight) * 100).toFixed(2) + '%';
-    });
+    const infoColgroupHtml = p.infoColWidths.map(function(w) {
+      return '<col style="width:' + ((w / totalInfoWeight) * 100).toFixed(2) + '%;">';
+    }).join('');
 
-    const sumData = advanceConfig.colWidths.reduce(function(a, b) { return a + b; }, 0);
+    const sumData = p.colWidths.reduce(function(a, b) { return a + b; }, 0);
     const totalDataWeight = sumData > 0 ? sumData : 100;
-    const dataPct = advanceConfig.colWidths.map(function(w) {
-      return ((w / totalDataWeight) * 100).toFixed(2) + '%';
-    });
+    const dataColgroupHtml = p.colWidths.map(function(w) {
+      return '<col style="width:' + ((w / totalDataWeight) * 100).toFixed(2) + '%;">';
+    }).join('');
+
+    const titleText = safeStr(p.titlePrefix || 'LAPORAN HASIL TAGIHAN DEPO').trim() + ' ' + depo;
+    const adminRowHtml = p.showAdminRow
+      ? ('<tr style="height:' + p.infoRowHeight + 'px;">' +
+          '<td colspan="6"></td>' +
+          '<td>' + escapeHtml(p.labelAdmin || 'Di input oleh') + '</td><td>: ' + escapeHtml(admin) + '</td>' +
+        '</tr>')
+      : '';
+    const custNoWrapClass = p.noWrapCustomerName ? ' lht-cust-nowrap' : '';
 
     pagesData.forEach(function(pageItems, pIdx) {
-      let totalNilai = 0, totalTerbayar = 0, totalTerhutang = 0;
+      const pageNum = pIdx + 1;
+      const isLast = pIdx === pagesData.length - 1;
+      const pageTotals = computeTotalsForItems(pageItems);
       let rowsHtml = '';
 
       pageItems.forEach(function(item, rIdx) {
-        totalNilai += getNumericContribution(item, 'nilaiFaktur');
-        totalTerbayar += getNumericContribution(item, 'terbayar');
-        totalTerhutang += getNumericContribution(item, 'sisaPiutang');
-
         const globalIdx = pIdx * rowsPerPage + rIdx;
         const nomorKanvas = globalIdx + 1;
         item.noUrutKanvas = nomorKanvas;
@@ -2910,18 +3393,18 @@
 
           let amountColsHtml = '';
           if (item.isMergedNilai) {
-            amountColsHtml = '<td colspan="3" class="' + cellEditClass.trim() + '" style="text-align:center; padding:2px 4px;"' + editableAttr('mergedNilaiText') + '>' + escapeHtml(item.mergedNilaiText) + '</td>';
+            amountColsHtml = '<td colspan="3" class="' + cellEditClass.trim() + '" style="text-align:center;"' + editableAttr('mergedNilaiText') + '>' + escapeHtml(item.mergedNilaiText) + '</td>';
           } else {
             amountColsHtml =
-              '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('nilaiFaktur') + '>' + escapeHtml(formatManualAmountDisplay(item.nilaiFaktur)) + '</td>' +
-              '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('terbayar') + '>' + escapeHtml(formatManualAmountDisplay(item.terbayar)) + '</td>' +
-              '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('sisaPiutang') + '>' + escapeHtml(formatManualAmountDisplay(item.sisaPiutang)) + '</td>';
+              '<td class="' + cellEditClass.trim() + '" style="text-align:right;"' + editableAttr('nilaiFaktur') + '>' + escapeHtml(formatManualAmountDisplay(item.nilaiFaktur)) + '</td>' +
+              '<td class="' + cellEditClass.trim() + '" style="text-align:right;"' + editableAttr('terbayar') + '>' + escapeHtml(formatManualAmountDisplay(item.terbayar)) + '</td>' +
+              '<td class="' + cellEditClass.trim() + '" style="text-align:right;"' + editableAttr('sisaPiutang') + '>' + escapeHtml(formatManualAmountDisplay(item.sisaPiutang)) + '</td>';
           }
 
           let toolbarButtonsHtml = '';
           if (isEmptyRowEditEnabled) {
             const disableUp = globalIdx === 0 ? ' disabled' : '';
-            const disableDown = globalIdx === orderedCanvasItems.length - 1 ? ' disabled' : '';
+            const disableDown = globalIdx === items.length - 1 ? ' disabled' : '';
             toolbarButtonsHtml +=
               '<button type="button" tabindex="-1" class="lht-empty-tool-btn" title="Pindah ke atas" onclick="moveEmptyRow(\'' + safeEmptyId + '\', -1)"' + disableUp + '>' +
                 '<i data-lucide="arrow-up" class="w-3 h-3"></i>' +
@@ -2946,13 +3429,13 @@
             ? '<div class="no-print lht-empty-toolbar" contenteditable="false">' + toolbarButtonsHtml + '</div>'
             : '';
 
-          rowsHtml += '<tr class="' + rowEditClass + '" style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
+          rowsHtml += '<tr class="' + rowEditClass + '" style="height:' + p.tdRowHeight + 'px; font-size:' + p.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
             '<td>' + noUrut + '</td>' +
             '<td class="' + cellEditClass.trim() + '"' + editableAttr('noPelanggan') + '>' + escapeHtml(item.noPelanggan) + '</td>' +
-            '<td class="' + cellEditClass.trim() + '" style="text-align:left; font-weight:' + bodyWeightCss + '; padding-left:4px;"' + editableAttr('namaPelanggan') + '>' + escapeHtml(item.namaPelanggan) + '</td>' +
+            '<td class="' + (cellEditClass + custNoWrapClass).trim() + '" style="text-align:left; font-weight:' + bodyWeightCss + ';"' + editableAttr('namaPelanggan') + '>' + escapeHtml(item.namaPelanggan) + '</td>' +
             '<td class="' + cellEditClass.trim() + '"' + editableAttr('umur') + '>' + escapeHtml(item.umur) + '</td>' +
-            '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('noFaktur') + '>' + escapeHtml(item.noFaktur) + '</td>' +
-            '<td class="' + cellEditClass.trim() + '" style="text-align:right; padding-right:4px;"' + editableAttr('tglFaktur') + '>' + escapeHtml(item.tglFaktur) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '" style="text-align:right;"' + editableAttr('noFaktur') + '>' + escapeHtml(item.noFaktur) + '</td>' +
+            '<td class="' + cellEditClass.trim() + '" style="text-align:right;"' + editableAttr('tglFaktur') + '>' + escapeHtml(item.tglFaktur) + '</td>' +
             amountColsHtml +
             '<td class="' + cellEditClass.trim() + '"' + editableAttr('bgBank') + '>' + escapeHtml(item.bgBank) + '</td>' +
             '<td class="' + cellEditClass.trim() + '"' + editableAttr('noBgRek') + '>' + escapeHtml(item.noBgRek) + '</td>' +
@@ -2969,92 +3452,193 @@
           const nTerbayar = Number(item.terbayar) ? Number(item.terbayar) : 0;
           const nSisa = Number(item.sisaPiutang) ? Number(item.sisaPiutang) : 0;
 
-          rowsHtml += '<tr style="height:' + advanceConfig.tdRowHeight + 'px; font-size:' + advanceConfig.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
+          rowsHtml += '<tr style="height:' + p.tdRowHeight + 'px; font-size:' + p.tdFontSize + 'px; font-weight:' + bodyWeightCss + ';">' +
             '<td>' + noUrut + '</td>' +
             '<td>' + escapeHtml(item.noPelanggan) + '</td>' +
-            '<td style="text-align:left; font-weight:' + bodyWeightCss + '; padding-left:4px;">' + escapeHtml(item.namaPelanggan) + '</td>' +
+            '<td class="' + custNoWrapClass.trim() + '" style="text-align:left; font-weight:' + bodyWeightCss + ';">' + escapeHtml(item.namaPelanggan) + '</td>' +
             '<td>' + escapeHtml(item.umur) + '</td>' +
-            '<td style="text-align:right; padding-right:4px;">' + escapeHtml(item.noFaktur) + '</td>' +
-            '<td style="text-align:right; padding-right:4px;">' + escapeHtml(item.tglFaktur) + '</td>' +
-            '<td style="text-align:right; padding-right:4px;">' + (nFaktur > 0 ? formatRupiah(nFaktur) : '') + '</td>' +
-            '<td style="text-align:right; padding-right:4px;">' + (nTerbayar > 0 ? formatRupiah(nTerbayar) : '') + '</td>' +
-            '<td style="text-align:right; padding-right:4px;">' + (nSisa > 0 ? formatRupiah(nSisa) : '') + '</td>' +
+            '<td style="text-align:right;">' + escapeHtml(item.noFaktur) + '</td>' +
+            '<td style="text-align:right;">' + escapeHtml(item.tglFaktur) + '</td>' +
+            '<td style="text-align:right;">' + (nFaktur > 0 ? escapeHtml(formatAmountForLht(nFaktur)) : '') + '</td>' +
+            '<td style="text-align:right;">' + (nTerbayar > 0 ? escapeHtml(formatAmountForLht(nTerbayar)) : '') + '</td>' +
+            '<td style="text-align:right;">' + (nSisa > 0 ? escapeHtml(formatAmountForLht(nSisa)) : '') + '</td>' +
             '<td></td><td></td><td></td><td></td><td></td><td></td>' +
           '</tr>';
         }
       });
 
-      const infoColgroupHtml = infoPct.map(function(pct) { return '<col style="width:' + pct + ';">'; }).join('');
-      const dataColgroupHtml = dataPct.map(function(pct) { return '<col style="width:' + pct + ';">'; }).join('');
+      const showSubtotal = footerMode === 'every_page' ||
+        footerMode === 'every_page_with_grand_last' ||
+        (footerMode === 'last_page_only' && isLast);
+      const showGrandOnLast = footerMode === 'every_page_with_grand_last' && isLast && pagesData.length > 1;
+      const showTtd = footerMode === 'every_page' || isLast;
+
+      let footHtml = '';
+      if (showSubtotal || showGrandOnLast || showTtd) {
+        footHtml += '<tfoot class="' + tableFootWeightClass + '">';
+        if (showSubtotal) {
+          const vals = footerMode === 'last_page_only' ? grandTotals : pageTotals;
+          const lbl = (footerMode === 'every_page_with_grand_last' && pagesData.length > 1)
+            ? ('SUBTOTAL HAL. ' + pageNum)
+            : (footerMode === 'last_page_only' && pagesData.length > 1
+              ? ('GRAND ' + p.labelTotalTagihan)
+              : p.labelTotalTagihan);
+          footHtml +=
+            '<tr style="font-weight:' + footWeightCss + '; height:' + p.totalRowHeight + 'px; font-size:' + p.totalFontSize + 'px;">' +
+              '<td colspan="6" style="text-align:right; padding-right:6px;">' + escapeHtml(lbl) + '</td>' +
+              '<td class="lht-total-nilai" style="text-align:right;">' + escapeHtml(formatAmountForLht(vals.nilai)) + '</td>' +
+              '<td class="lht-total-terbayar" style="text-align:right;">' + escapeHtml(formatAmountForLht(vals.terbayar)) + '</td>' +
+              '<td class="lht-total-terhutang" style="text-align:right;">' + escapeHtml(formatAmountForLht(vals.terhutang)) + '</td>' +
+              '<td colspan="3" style="text-align:center;">' + escapeHtml(p.labelTotalBayar) + '</td>' +
+              '<td></td><td></td><td></td>' +
+            '</tr>';
+        }
+        if (showGrandOnLast) {
+          footHtml +=
+            '<tr style="font-weight:' + footWeightCss + '; height:' + p.totalRowHeight + 'px; font-size:' + p.totalFontSize + 'px;">' +
+              '<td colspan="6" style="text-align:right; padding-right:6px;">' + escapeHtml('GRAND ' + p.labelTotalTagihan) + '</td>' +
+              '<td class="lht-grand-nilai" style="text-align:right;">' + escapeHtml(formatAmountForLht(grandTotals.nilai)) + '</td>' +
+              '<td class="lht-grand-terbayar" style="text-align:right;">' + escapeHtml(formatAmountForLht(grandTotals.terbayar)) + '</td>' +
+              '<td class="lht-grand-terhutang" style="text-align:right;">' + escapeHtml(formatAmountForLht(grandTotals.terhutang)) + '</td>' +
+              '<td colspan="3" style="text-align:center;">' + escapeHtml(p.labelTotalBayar) + '</td>' +
+              '<td></td><td></td><td></td>' +
+            '</tr>';
+        }
+        if (showTtd) {
+          footHtml +=
+            '<tr style="font-weight:' + footWeightCss + '; height:' + p.ttdRowHeight + 'px; font-size:' + p.ttdFontSize + 'px;">' +
+              '<td colspan="9" style="text-align:right; vertical-align:middle; padding-right:6px;">' + escapeHtml(p.labelTtdLeft) + '</td>' +
+              '<td colspan="2"></td>' +
+              '<td colspan="2" style="text-align:center; vertical-align:middle;">' + escapeHtml(p.labelTtdRight) + '</td>' +
+              '<td colspan="2"></td>' +
+            '</tr>';
+        }
+        footHtml += '</tfoot>';
+      }
+
+      const sheetWrap = document.createElement('div');
+      sheetWrap.className = 'lht-page-sheet-wrap' + (showEmptyToolbar ? ' has-empty-toolbar' : '');
+
+      const overflowPill = document.createElement('div');
+      overflowPill.className = 'no-print lht-page-overflow-pill hidden';
+      sheetWrap.appendChild(overflowPill);
 
       const pageDiv = document.createElement('div');
-      pageDiv.className = 'pdf-page' + (showEmptyToolbar ? ' has-empty-toolbar' : '');
+      pageDiv.className = 'pdf-page' +
+        (showEmptyToolbar ? ' has-empty-toolbar' : '') +
+        (p.previewMatchPaperRatio ? ' has-paper-ratio' : '') +
+        (p.previewShowSafeGuide ? ' show-safe-guide' : '');
       pageDiv.setAttribute('data-page-idx', pIdx);
+      pageDiv.setAttribute('data-page-number', String(pageNum));
       pageDiv.style.fontFamily = fontInfo.css;
 
+      const pageNumberHtml = p.showPageNumber
+        ? ('<div class="lht-page-number pos-' + escapeHtml(p.pageNumberPosition || 'bottom_right') + ' ' + headerWeightClass + '" style="font-size:' + p.pageNumberFontSizePt + 'pt;">' +
+            escapeHtml(formatPageNumberText(p.pageNumberFormat, pageNum, pagesData.length)) +
+          '</div>')
+        : '';
+
       pageDiv.innerHTML =
-        '<div class="' + headerWeightClass + '">' +
-          '<div style="text-align:center; font-weight:' + headerWeightCss + '; font-size:' + advanceConfig.titleFontSize + 'px; margin-bottom:6px; height:' + advanceConfig.titleHeight + 'px; line-height:' + advanceConfig.titleHeight + 'px;">' +
-            'LAPORAN HASIL TAGIHAN DEPO ' + escapeHtml(depo) +
+        '<div class="pdf-page-inner">' +
+          '<div class="' + headerWeightClass + '">' +
+            '<div style="text-align:center; font-weight:' + headerWeightCss + '; font-size:' + p.titleFontSize + 'px; margin-bottom:' + p.titleMarginBottomPx + 'px; height:' + p.titleHeight + 'px; line-height:' + p.titleHeight + 'px;">' +
+              escapeHtml(titleText) +
+            '</div>' +
+            '<table class="lht-header-info" style="font-size:' + p.infoFontSize + 'px; font-family:' + fontInfo.css + '; margin-bottom:' + p.infoMarginBottomPx + 'px;">' +
+              '<colgroup>' + infoColgroupHtml + '</colgroup>' +
+              '<tr style="height:' + p.infoRowHeight + 'px;">' +
+                '<td>' + escapeHtml(p.labelNama) + '</td><td>: ' + escapeHtml(penagih) + '</td>' +
+                '<td>' + escapeHtml(p.labelPerusahaan) + '</td><td>: ' + escapeHtml(perusahaan) + '</td>' +
+                '<td>' + escapeHtml(p.labelDivisi) + '</td><td>: ' + escapeHtml(divisi) + '</td>' +
+                '<td>' + escapeHtml(p.labelTanggal) + '</td><td>: ' + escapeHtml(tanggalFormatted) + '</td>' +
+              '</tr>' +
+              adminRowHtml +
+            '</table>' +
           '</div>' +
-          '<table class="lht-header-info" style="font-size:' + advanceConfig.infoFontSize + 'px; font-family:' + fontInfo.css + ';">' +
-            '<colgroup>' + infoColgroupHtml + '</colgroup>' +
-            '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
-              '<td>Nama</td><td>: ' + escapeHtml(penagih) + '</td>' +
-              '<td>Perusahaan</td><td>: ' + escapeHtml(perusahaan) + '</td>' +
-              '<td>Divisi</td><td>: ' + escapeHtml(divisi) + '</td>' +
-              '<td>Tanggal</td><td>: ' + escapeHtml(tanggalFormatted) + '</td>' +
-            '</tr>' +
-            '<tr style="height:' + advanceConfig.infoRowHeight + 'px;">' +
-              '<td colspan="6"></td>' +
-              '<td>Di input oleh</td><td>: ' + escapeHtml(admin) + '</td>' +
-            '</tr>' +
+          '<table class="lht-table" style="font-family:' + fontInfo.css + ';">' +
+            '<colgroup>' + dataColgroupHtml + '</colgroup>' +
+            '<thead class="' + tableHeadWeightClass + '">' +
+              '<tr style="height:' + p.thHeight + 'px;">' +
+                '<th style="font-size:' + p.thFontSize + 'px;">No.</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Kode</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Customer</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Umur</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">No. Faktur</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Tgl. Faktur</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Nilai Faktur</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Terbayar</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Terhutang</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">BG / Bank</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">No. BG / Rek.</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Tgl</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Nilai TF/BG</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Nilai Tunai</th>' +
+                '<th style="font-size:' + p.thFontSize + 'px;">Ket</th>' +
+              '</tr>' +
+            '</thead>' +
+            '<tbody class="' + tableBodyWeightClass + '">' + rowsHtml + '</tbody>' +
+            footHtml +
           '</table>' +
         '</div>' +
-        '<table class="lht-table" style="font-family:' + fontInfo.css + ';">' +
-          '<colgroup>' + dataColgroupHtml + '</colgroup>' +
-          '<thead class="' + tableHeadWeightClass + '">' +
-            '<tr style="height:' + advanceConfig.thHeight + 'px;">' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">No.</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Kode</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Customer</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Umur</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">No. Faktur</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Tgl. Faktur</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Nilai Faktur</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Terbayar</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Terhutang</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">BG / Bank</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">No. BG / Rek.</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Tgl</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Nilai TF/BG</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Nilai Tunai</th>' +
-              '<th style="font-size:' + advanceConfig.thFontSize + 'px;">Ket</th>' +
-            '</tr>' +
-          '</thead>' +
-          '<tbody class="' + tableBodyWeightClass + '">' + rowsHtml + '</tbody>' +
-          '<tfoot class="' + tableFootWeightClass + '">' +
-            '<tr style="font-weight:' + footWeightCss + '; height:' + advanceConfig.totalRowHeight + 'px; font-size:' + advanceConfig.totalFontSize + 'px;">' +
-              '<td colspan="6" style="text-align:right; padding-right:6px;">TOTAL TAGIHAN</td>' +
-              '<td class="lht-total-nilai" style="text-align:right; padding-right:4px;">' + formatRupiah(totalNilai) + '</td>' +
-              '<td class="lht-total-terbayar" style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerbayar) + '</td>' +
-              '<td class="lht-total-terhutang" style="text-align:right; padding-right:4px;">' + formatRupiah(totalTerhutang) + '</td>' +
-              '<td colspan="3" style="text-align:center;">TOTAL BAYAR</td>' +
-              '<td></td><td></td><td></td>' +
-            '</tr>' +
-            '<tr style="font-weight:' + footWeightCss + '; height:' + advanceConfig.ttdRowHeight + 'px; font-size:' + advanceConfig.ttdFontSize + 'px;">' +
-              '<td colspan="9" style="text-align:right; vertical-align:middle; padding-right:6px;">TTD SALES &amp; COLLECTOR</td>' +
-              '<td colspan="2"></td>' +
-              '<td colspan="2" style="text-align:center; vertical-align:middle;">TGL &amp; TTD ADMIN</td>' +
-              '<td colspan="2"></td>' +
-            '</tr>' +
-          '</tfoot>' +
-        '</table>';
-      container.appendChild(pageDiv);
+        pageNumberHtml;
+
+      sheetWrap.appendChild(pageDiv);
+      container.appendChild(sheetWrap);
     });
 
     bindEmptyRowCellEvents(container);
     refreshLucideIcons();
+    scheduleOverflowCheck();
+  }
+
+  function scheduleOverflowCheck() {
+    if (overflowRafId) cancelAnimationFrame(overflowRafId);
+    overflowRafId = requestAnimationFrame(checkPreviewOverflow);
+  }
+
+  function checkPreviewOverflow() {
+    const p = getActiveProfile();
+    const spec = getPaperSpec(advanceSettings.activePaper);
+    const summaryBanner = document.getElementById('previewOverflowSummaryBanner');
+    const summaryText = document.getElementById('previewOverflowSummaryText');
+    const sheets = document.querySelectorAll('#pdfPrintArea .lht-page-sheet-wrap');
+    const targetPaperHeightPx = spec.h * MM_TO_PX;
+    const printableHeightPx = (spec.h - p.marginTop - p.marginBottom) * MM_TO_PX;
+    const overflowingPages = [];
+
+    sheets.forEach(function(wrap) {
+      const pageEl = wrap.querySelector('.pdf-page');
+      const inner = wrap.querySelector('.pdf-page-inner');
+      const pill = wrap.querySelector('.lht-page-overflow-pill');
+      if (!pageEl || !inner) return;
+      const overPx = p.previewMatchPaperRatio
+        ? (pageEl.scrollHeight - targetPaperHeightPx)
+        : (inner.getBoundingClientRect().height - printableHeightPx);
+      const isOver = p.showOverflowWarning && overPx > 2.5;
+      pageEl.classList.toggle('is-overflowing', isOver);
+      if (pill) {
+        if (isOver) {
+          const overMm = (overPx / MM_TO_PX).toFixed(1);
+          pill.classList.remove('hidden');
+          pill.innerHTML = '<i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i>' +
+            '<span>Lembar ' + escapeHtml(pageEl.getAttribute('data-page-number')) + ' meluber +' + overMm + ' mm dari tinggi ' + spec.label + '.</span>';
+          overflowingPages.push(pageEl.getAttribute('data-page-number') + ' (+' + overMm + ' mm)');
+        } else {
+          pill.classList.add('hidden');
+        }
+      }
+    });
+
+    if (summaryBanner && summaryText) {
+      if (overflowingPages.length > 0 && p.showOverflowWarning) {
+        summaryBanner.classList.remove('hidden');
+        summaryText.textContent = 'Peringatan tata letak: lembar ' + overflowingPages.join(', ') +
+          ' melebihi tinggi kertas ' + spec.label + ' (' + spec.h + ' mm). Gunakan tombol "Auto-Sesuaikan" di Mode Advance, kecilkan tinggi baris/font, atau turunkan Maks. Baris per Halaman.';
+        refreshLucideIcons();
+      } else {
+        summaryBanner.classList.add('hidden');
+      }
+    }
   }
 
   function setButtonLoading(btnType, isLoading) {
@@ -3063,31 +3647,40 @@
     const btnSU = document.getElementById('btnSimpanUnduh');
     const btnCB = document.getElementById('btnCetakBrowser');
     const btnCP = document.getElementById('btnCetakPDF');
-
     const allBtns = [btnS, btnU, btnSU, btnCB, btnCP];
 
     if (isLoading) {
       allBtns.forEach(function(b) { if (b) { b.disabled = true; b.classList.add('opacity-60'); } });
-
       if (btnType === 'simpan') {
-        document.getElementById('iconSimpan').innerHTML = '<span class="spinner"></span>';
-        document.getElementById('textSimpan').innerText = 'Menyimpan...';
+        const iconEl = document.getElementById('iconSimpan');
+        const textEl = document.getElementById('textSimpan');
+        if (iconEl) iconEl.innerHTML = '<span class="spinner"></span>';
+        if (textEl) textEl.innerText = 'Menyimpan...';
       } else if (btnType === 'pdf') {
-        document.getElementById('iconUnduhPDF').innerHTML = '<span class="spinner"></span>';
-        document.getElementById('textUnduhPDF').innerText = 'Membuat PDF...';
+        const iconEl = document.getElementById('iconUnduhPDF');
+        const textEl = document.getElementById('textUnduhPDF');
+        if (iconEl) iconEl.innerHTML = '<span class="spinner"></span>';
+        if (textEl) textEl.innerText = 'Membuat PDF...';
       } else if (btnType === 'simpan_pdf') {
-        document.getElementById('iconSimpanUnduh').innerHTML = '<span class="spinner"></span>';
-        document.getElementById('textSimpanUnduh').innerText = 'Memproses...';
+        const iconEl = document.getElementById('iconSimpanUnduh');
+        const textEl = document.getElementById('textSimpanUnduh');
+        if (iconEl) iconEl.innerHTML = '<span class="spinner"></span>';
+        if (textEl) textEl.innerText = 'Memproses...';
       }
     } else {
       allBtns.forEach(function(b) { if (b) { b.disabled = false; b.classList.remove('opacity-60'); } });
-
-      document.getElementById('iconSimpan').innerHTML = '<i data-lucide="save" class="w-3.5 h-3.5"></i>';
-      document.getElementById('textSimpan').innerText = 'Simpan Spreadsheet';
-      document.getElementById('iconUnduhPDF').innerHTML = '<i data-lucide="file-down" class="w-3.5 h-3.5"></i>';
-      document.getElementById('textUnduhPDF').innerText = 'Unduh PDF Saja';
-      document.getElementById('iconSimpanUnduh').innerHTML = '<i data-lucide="download" class="w-3.5 h-3.5"></i>';
-      document.getElementById('textSimpanUnduh').innerText = 'Simpan & Unduh PDF';
+      const iS = document.getElementById('iconSimpan');
+      const tS = document.getElementById('textSimpan');
+      const iU = document.getElementById('iconUnduhPDF');
+      const tU = document.getElementById('textUnduhPDF');
+      const iSU = document.getElementById('iconSimpanUnduh');
+      const tSU = document.getElementById('textSimpanUnduh');
+      if (iS) iS.innerHTML = '<i data-lucide="save" class="w-3.5 h-3.5"></i>';
+      if (tS) tS.innerText = 'Simpan Spreadsheet';
+      if (iU) iU.innerHTML = '<i data-lucide="file-down" class="w-3.5 h-3.5"></i>';
+      if (tU) tU.innerText = 'Unduh PDF Saja';
+      if (iSU) iSU.innerHTML = '<i data-lucide="download" class="w-3.5 h-3.5"></i>';
+      if (tSU) tSU.innerText = 'Simpan & Unduh PDF';
       refreshLucideIcons();
     }
   }
@@ -3097,7 +3690,8 @@
     if (currentActiveItems.length === 0) {
       return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris!', 'warning', 'Data Belum Dipilih');
     }
-    window.print();
+    applyDynamicPrintStyle();
+    setTimeout(function() { window.print(); }, 100);
   }
 
   function handleDirectPrintPDF() {
@@ -3121,7 +3715,7 @@
     setTimeout(function() {
       generateAndDownloadPDF(false);
       setButtonLoading('pdf', false);
-    }, 300);
+    }, 250);
   }
 
   function handleSimpanAndPDF() {
@@ -3132,6 +3726,9 @@
     flushActiveEditableCell();
     if (currentActiveItems.length === 0) {
       return showNotification('Silakan centang minimal satu data piutang atau tambahkan baris untuk disimpan!', 'warning', 'Data Belum Dipilih');
+    }
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      return showNotification('Backend Google Apps Script tidak tersedia pada mode pratinjau lokal.', 'warning', 'Mode Lokal');
     }
 
     recalculateItemsUmur();
@@ -3151,7 +3748,7 @@
       divisi: document.getElementById('confDivisi').value,
       tanggal: document.getElementById('confTanggal').value,
       admin: document.getElementById('confAdmin').value,
-      sortMode: advanceConfig.sortMode,
+      sortMode: advanceSettings.global.sortMode,
       preserveRowOrder: true,
       saveTargetId: selectedTargetId
     };
@@ -3165,9 +3762,7 @@
         if (!res || !res.success) {
           return showNotification(res ? res.message : 'Gagal menyimpan data.', 'error', 'Gagal Menyimpan');
         }
-
         showNotification(res.message, 'success', 'Tersimpan ke Spreadsheet');
-
         if (shouldDownloadPDF) {
           generateAndDownloadPDF(false);
         }
@@ -3184,48 +3779,60 @@
       flushActiveEditableCell();
       recalculateItemsUmur();
 
-      const { jsPDF } = window.jspdf;
-      const paperVal = safeStr(document.getElementById('confPaperSize').value);
-      const selectedPaper = paperVal ? paperVal : 'letter';
-      const sectionBold = getNormalizedSectionBold(advanceConfig);
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        return showNotification('Library jsPDF belum dimuat. Periksa koneksi internet.', 'error', 'Kesalahan PDF');
+      }
+
+      const p = getActiveProfile();
+      const spec = getPaperSpec(advanceSettings.activePaper);
+      const wMm = Math.max(spec.w, spec.h);
+      const hMm = Math.min(spec.w, spec.h);
+      const scale = clampNum(p.printScalePercent, 50, 150, 100) / 100;
+
+      const sectionBold = getNormalizedSectionBold(p);
       const headerPdfFontStyle = sectionBold.header ? 'bold' : 'normal';
       const headPdfFontStyle = sectionBold.tableHead ? 'bold' : 'normal';
       const bodyPdfFontStyle = sectionBold.tableBody ? 'bold' : 'normal';
       const footPdfFontStyle = sectionBold.tableFoot ? 'bold' : 'normal';
-      const fontInfo = getSelectedFontInfo();
-      const pdfFontFamily = fontInfo.pdf;
+      const pdfFontFamily = getSelectedFontInfo().pdf;
 
+      const textRgb = hexToRgb(p.textColor);
+      const borderRgb = hexToRgb(p.borderColor);
+      const headBgRgb = hexToRgb(p.tableHeadBgColor);
+
+      const { jsPDF } = window.jspdf;
       const doc = new jsPDF({
         orientation: 'landscape',
         unit: 'mm',
-        format: selectedPaper
+        format: [wMm, hMm]
       });
 
-      const pageWidth = doc.internal.pageSize.getWidth();
-      const marginLR = 5;
-      const usableWidth = pageWidth - (marginLR * 2);
+      const marginL = p.marginLeft;
+      const marginR = p.marginRight;
+      const marginT = p.marginTop;
+      const marginB = p.marginBottom;
+      const usableWidth = wMm - marginL - marginR;
 
-      const colWeights = advanceConfig.colWidths;
-      const sumW = colWeights.reduce(function(a, b) { return a + b; }, 0);
+      const sumW = p.colWidths.reduce(function(a, b) { return a + b; }, 0);
       const totalWeight = sumW > 0 ? sumW : 100;
-      const colWidths = colWeights.map(function(w) { return (w / totalWeight) * usableWidth; });
+      const colWidths = p.colWidths.map(function(w) { return (w / totalWeight) * usableWidth; });
 
-      const pdfTitleFontPt = (advanceConfig.titleFontSize / 14) * 13;
-      const pdfInfoFontPt = (advanceConfig.infoFontSize / 9.5) * 8.5;
-      const pdfThFontPt = (advanceConfig.thFontSize / 8.5) * 7.8;
-      const pdfTdFontPt = (advanceConfig.tdFontSize / 9.0) * 7.8;
-      const pdfTotalFontPt = (advanceConfig.totalFontSize / 9.0) * 7.8;
-      const pdfTtdFontPt = (advanceConfig.ttdFontSize / 9.0) * 7.8;
+      const pdfTitleFontPt = p.pdfTitleFontBasePt * scale;
+      const pdfInfoFontPt = p.pdfInfoFontBasePt * scale;
+      const pdfThFontPt = p.pdfThFontBasePt * scale;
+      const pdfTdFontPt = p.pdfTdFontBasePt * scale;
+      const pdfTotalFontPt = p.pdfTotalFontBasePt * scale;
+      const pdfTtdFontPt = p.pdfTtdFontBasePt * scale;
 
-      const pdfTdMinHeightMm = (advanceConfig.tdRowHeight / 20) * 5.2;
-      const pdfTotalMinHeightMm = (advanceConfig.totalRowHeight / 20) * 5.5;
-      const pdfTtdMinHeightMm = (advanceConfig.ttdRowHeight / 38) * 12;
+      const pdfThMinHeightMm = p.pdfThHeightBaseMm * scale;
+      const pdfTdMinHeightMm = p.pdfTdHeightBaseMm * scale;
+      const pdfTotalMinHeightMm = p.pdfTotalHeightBaseMm * scale;
+      const pdfTtdMinHeightMm = p.pdfTtdHeightBaseMm * scale;
 
-      const infoWeights = advanceConfig.infoColWidths;
-      const sumInfoW = infoWeights.reduce(function(a, b) { return a + b; }, 0);
+      const sumInfoW = p.infoColWidths.reduce(function(a, b) { return a + b; }, 0);
       const totalInfoW = sumInfoW > 0 ? sumInfoW : 100;
-      let cumInfoX = marginLR;
-      const infoXPositions = infoWeights.map(function(w) {
+      let cumInfoX = marginL;
+      const infoXPositions = p.infoColWidths.map(function(w) {
         const currentX = cumInfoX;
         cumInfoX += (w / totalInfoW) * usableWidth;
         return currentX;
@@ -3243,52 +3850,51 @@
       const tanggalFormatted = formatDateDMY(tanggalRaw);
 
       const fileName = 'LHT_' + depo + '_' + cleanPenagih + '_' + tanggalFormatted.replace(/\//g, '-') + '.pdf';
+      const titleText = safeStr(p.titlePrefix || 'LAPORAN HASIL TAGIHAN DEPO').trim() + ' ' + depo;
 
-      const orderedPdfItems = currentActiveItems;
       const rowsPerPage = getRowsPerPage();
-
+      const footerMode = p.multiPageFooterMode || 'every_page';
+      const grandTotals = computeTotalsForItems(currentActiveItems);
       const pagesData = [];
-      for (let i = 0; i < orderedPdfItems.length; i += rowsPerPage) {
-        pagesData.push(orderedPdfItems.slice(i, i + rowsPerPage));
+      for (let i = 0; i < currentActiveItems.length; i += rowsPerPage) {
+        pagesData.push(currentActiveItems.slice(i, i + rowsPerPage));
       }
 
       pagesData.forEach(function(pageItems, pIdx) {
-        if (pIdx > 0) doc.addPage();
+        if (pIdx > 0) doc.addPage([wMm, hMm], 'landscape');
+        const pageNum = pIdx + 1;
+        const isLast = pIdx === pagesData.length - 1;
 
+        doc.setTextColor(textRgb[0], textRgb[1], textRgb[2]);
         doc.setFont(pdfFontFamily, headerPdfFontStyle);
         doc.setFontSize(pdfTitleFontPt);
-        const titleY = 11;
-        doc.text('LAPORAN HASIL TAGIHAN DEPO ' + depo, pageWidth / 2, titleY, { align: 'center' });
+        const titleY = marginT + (p.pdfTitleTopOffset * scale);
+        doc.text(titleText, wMm / 2, titleY, { align: 'center' });
 
         doc.setFontSize(pdfInfoFontPt);
         doc.setFont(pdfFontFamily, headerPdfFontStyle);
 
-        const infoRow1Y = titleY + ((advanceConfig.titleHeight / 20) * 7);
-        const infoRow2Y = infoRow1Y + ((advanceConfig.infoRowHeight / 16) * 4.5);
+        const infoRow1Y = titleY + (p.pdfHeaderGapBase * scale);
+        const infoRow2Y = p.showAdminRow ? (infoRow1Y + (p.pdfInfoRowGapBase * scale)) : infoRow1Y;
 
-        doc.text('Nama', infoXPositions[0], infoRow1Y);
+        doc.text(p.labelNama, infoXPositions[0], infoRow1Y);
         doc.text(': ' + cleanPenagih, infoXPositions[1], infoRow1Y);
-
-        doc.text('Perusahaan', infoXPositions[2], infoRow1Y);
+        doc.text(p.labelPerusahaan, infoXPositions[2], infoRow1Y);
         doc.text(': ' + perusahaan, infoXPositions[3], infoRow1Y);
-
-        doc.text('Divisi', infoXPositions[4], infoRow1Y);
+        doc.text(p.labelDivisi, infoXPositions[4], infoRow1Y);
         doc.text(': ' + divisi, infoXPositions[5], infoRow1Y);
-
-        doc.text('Tanggal', infoXPositions[6], infoRow1Y);
+        doc.text(p.labelTanggal, infoXPositions[6], infoRow1Y);
         doc.text(': ' + tanggalFormatted, infoXPositions[7], infoRow1Y);
 
-        doc.text('Di input oleh', infoXPositions[6], infoRow2Y);
-        doc.text(': ' + admin, infoXPositions[7], infoRow2Y);
+        if (p.showAdminRow) {
+          doc.text(p.labelAdmin, infoXPositions[6], infoRow2Y);
+          doc.text(': ' + admin, infoXPositions[7], infoRow2Y);
+        }
 
-        let totalNilai = 0, totalTerbayar = 0, totalTerhutang = 0;
+        const pageTotals = computeTotalsForItems(pageItems);
         const tableBody = [];
 
         pageItems.forEach(function(item, rIdx) {
-          totalNilai += getNumericContribution(item, 'nilaiFaktur');
-          totalTerbayar += getNumericContribution(item, 'terbayar');
-          totalTerhutang += getNumericContribution(item, 'sisaPiutang');
-
           const nomorKanvas = pIdx * rowsPerPage + rIdx + 1;
 
           if (item.isRowEmpty) {
@@ -3300,7 +3906,7 @@
                 safeStr(item.umur),
                 safeStr(item.noFaktur),
                 safeStr(item.tglFaktur),
-                { content: safeStr(item.mergedNilaiText), colSpan: 3, styles: { halign: 'center', valign: 'middle' } },
+                { content: safeStr(item.mergedNilaiText), colSpan: 3, styles: { halign: 'center', valign: p.pdfTableValign } },
                 safeStr(item.bgBank),
                 safeStr(item.noBgRek),
                 safeStr(item.tglBayar),
@@ -3339,67 +3945,96 @@
               safeStr(item.umur),
               safeStr(item.noFaktur),
               safeStr(item.tglFaktur),
-              nFaktur > 0 ? formatRupiah(nFaktur) : '',
-              nTerbayar > 0 ? formatRupiah(nTerbayar) : '',
-              nSisa > 0 ? formatRupiah(nSisa) : '',
+              nFaktur > 0 ? formatAmountForLht(nFaktur) : '',
+              nTerbayar > 0 ? formatAmountForLht(nTerbayar) : '',
+              nSisa > 0 ? formatAmountForLht(nSisa) : '',
               '', '', '', '', '', ''
             ]);
           }
         });
 
-        const tableFoot = [
-          [
-            { content: 'TOTAL TAGIHAN', colSpan: 6, styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: formatRupiah(totalNilai), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: formatRupiah(totalTerbayar), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: formatRupiah(totalTerhutang), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
-            { content: 'TOTAL BAYAR', colSpan: 3, styles: { halign: 'center', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+        const showSubtotal = footerMode === 'every_page' ||
+          footerMode === 'every_page_with_grand_last' ||
+          (footerMode === 'last_page_only' && isLast);
+        const showGrandOnLast = footerMode === 'every_page_with_grand_last' && isLast && pagesData.length > 1;
+        const showTtd = footerMode === 'every_page' || isLast;
+
+        const tableFoot = [];
+        if (showSubtotal) {
+          const vals = footerMode === 'last_page_only' ? grandTotals : pageTotals;
+          const lbl = (footerMode === 'every_page_with_grand_last' && pagesData.length > 1)
+            ? ('SUBTOTAL HAL. ' + pageNum)
+            : (footerMode === 'last_page_only' && pagesData.length > 1
+              ? ('GRAND ' + p.labelTotalTagihan)
+              : p.labelTotalTagihan);
+          tableFoot.push([
+            { content: lbl, colSpan: 6, styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatAmountForLht(vals.nilai), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatAmountForLht(vals.terbayar), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatAmountForLht(vals.terhutang), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: p.labelTotalBayar, colSpan: 3, styles: { halign: 'center', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
             '', '', ''
-          ],
-          [
-            { content: 'TTD SALES & COLLECTOR', colSpan: 9, styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
+          ]);
+        }
+        if (showGrandOnLast) {
+          tableFoot.push([
+            { content: 'GRAND ' + p.labelTotalTagihan, colSpan: 6, styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatAmountForLht(grandTotals.nilai), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatAmountForLht(grandTotals.terbayar), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: formatAmountForLht(grandTotals.terhutang), styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            { content: p.labelTotalBayar, colSpan: 3, styles: { halign: 'center', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTotalFontPt, minCellHeight: pdfTotalMinHeightMm } },
+            '', '', ''
+          ]);
+        }
+        if (showTtd) {
+          tableFoot.push([
+            { content: p.labelTtdLeft, colSpan: 9, styles: { halign: 'right', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
             { content: '', colSpan: 2, styles: { minCellHeight: pdfTtdMinHeightMm } },
-            { content: 'TGL & TTD ADMIN', colSpan: 2, styles: { halign: 'center', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
+            { content: p.labelTtdRight, colSpan: 2, styles: { halign: 'center', valign: 'middle', fontStyle: footPdfFontStyle, fontSize: pdfTtdFontPt, minCellHeight: pdfTtdMinHeightMm } },
             { content: '', colSpan: 2, styles: { minCellHeight: pdfTtdMinHeightMm } }
-          ]
-        ];
+          ]);
+        }
 
         doc.autoTable({
-          startY: infoRow2Y + 3,
+          startY: infoRow2Y + (p.pdfTableStartGap * scale),
           head: [['No.', 'Kode', 'Customer', 'Umur', 'No. Faktur', 'Tgl. Faktur', 'Nilai Faktur', 'Terbayar', 'Terhutang', 'BG / Bank', 'No. BG / Rek.', 'Tgl', 'Nilai TF/BG', 'Nilai Tunai', 'Ket']],
           body: tableBody,
-          foot: tableFoot,
-          margin: { left: marginLR, right: marginLR },
+          foot: tableFoot.length ? tableFoot : undefined,
+          margin: { top: marginT, left: marginL, right: marginR, bottom: marginB },
+          tableWidth: usableWidth,
           theme: 'grid',
+          showHead: p.pdfRepeatHeaderOnSplit ? 'everyPage' : 'firstPage',
+          showFoot: 'lastPage',
           styles: {
             font: pdfFontFamily,
             fontSize: pdfTdFontPt,
             fontStyle: bodyPdfFontStyle,
-            cellPadding: 1.1,
+            cellPadding: p.pdfCellPadding * scale,
             minCellHeight: pdfTdMinHeightMm,
             halign: 'center',
-            valign: 'middle',
-            textColor: [0, 0, 0],
-            lineColor: [0, 0, 0],
-            lineWidth: 0.2
+            valign: p.pdfTableValign,
+            textColor: textRgb,
+            lineColor: borderRgb,
+            lineWidth: p.pdfLineWidth,
+            overflow: p.noWrapCustomerName ? 'ellipsize' : 'linebreak'
           },
           headStyles: {
             font: pdfFontFamily,
-            fillColor: [255, 255, 255],
-            textColor: [0, 0, 0],
-            lineColor: [0, 0, 0],
-            lineWidth: 0.2,
+            fillColor: headBgRgb,
+            textColor: textRgb,
+            lineColor: borderRgb,
+            lineWidth: p.pdfLineWidth,
             fontSize: pdfThFontPt,
-            minCellHeight: (advanceConfig.thHeight / 22) * 5.8,
+            minCellHeight: pdfThMinHeightMm,
             fontStyle: headPdfFontStyle,
             halign: 'center'
           },
           footStyles: {
             font: pdfFontFamily,
             fillColor: [255, 255, 255],
-            textColor: [0, 0, 0],
-            lineColor: [0, 0, 0],
-            lineWidth: 0.2,
+            textColor: textRgb,
+            lineColor: borderRgb,
+            lineWidth: p.pdfLineWidth,
             fontStyle: footPdfFontStyle,
             valign: 'middle'
           },
@@ -3421,6 +4056,22 @@
             14: { cellWidth: colWidths[14], halign: 'center' }
           }
         });
+
+        if (p.showPageNumber) {
+          const pnText = formatPageNumberText(p.pageNumberFormat, pageNum, pagesData.length);
+          doc.setFont(pdfFontFamily, headerPdfFontStyle);
+          doc.setFontSize(p.pageNumberFontSizePt);
+          doc.setTextColor(textRgb[0], textRgb[1], textRgb[2]);
+          const pos = p.pageNumberPosition || 'bottom_right';
+          const yBottom = hMm - Math.max(1.8, marginB * 0.45);
+          const yTop = Math.max(3.0, marginT * 0.65);
+          if (pos === 'bottom_center') doc.text(pnText, wMm / 2, yBottom, { align: 'center' });
+          else if (pos === 'bottom_left') doc.text(pnText, marginL, yBottom, { align: 'left' });
+          else if (pos === 'top_right') doc.text(pnText, wMm - marginR, yTop, { align: 'right' });
+          else if (pos === 'top_left') doc.text(pnText, marginL, yTop, { align: 'left' });
+          else if (pos === 'top_center') doc.text(pnText, wMm / 2, yTop, { align: 'center' });
+          else doc.text(pnText, wMm - marginR, yBottom, { align: 'right' });
+        }
       });
 
       if (isDirectPrint) {
@@ -3440,8 +4091,34 @@
     }
   }
 
-  function formatRupiah(num) {
-    if (isNaN(num) || num === null) return '0';
-    return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  }
+  window.addEventListener('beforeprint', function() {
+    flushActiveEditableCell();
+    applyDynamicPrintStyle();
+  });
+
+  window.addEventListener('resize', function() {
+    scheduleOverflowCheck();
+  });
+
+  window.onload = function() {
+    const todayInput = document.getElementById('confTanggal');
+    if (todayInput && !todayInput.value) {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = ('0' + (now.getMonth() + 1)).slice(-2);
+      const dd = ('0' + now.getDate()).slice(-2);
+      todayInput.value = yyyy + '-' + mm + '-' + dd;
+    }
+    initAllCustomSelects();
+    syncSmartFillWeekUI();
+    syncSmartFillDayUI();
+    syncSellerFilterUI();
+    loadAdvanceFromStorage();
+    buildAdvanceInputsUI();
+    syncAdvanceConfigToUI();
+    applyDynamicPrintStyle();
+    refreshLucideIcons();
+    loadConfData();
+    loadPiutangData();
+  };
 </script>
